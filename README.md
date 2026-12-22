@@ -1,10 +1,15 @@
 # Face-API-WASM Face Recognition System
 
-A high-performance, browser-based face recognition system built with [face-api.js](https://github.com/vladmandic/face-api) (vladmandic fork) and TensorFlow.js WASM backend. Fully offline — no build step, no cloud API.
+A high-performance, browser-based face recognition system built with [face-api.js](https://github.com/vladmandic/face-api) (vladmandic fork). No build step, no cloud API; photos stay in the browser.
+
+**Live:** https://yapweijun1996.github.io/Face-API-WASM/ · **Working on the code?** Read [`context.md`](context.md) first.
+
+> Despite the name, the pages currently run on the **WebGL** backend: the bundled `face-api.js` does not include the TF.js WASM backend, so the WASM sections below describe what is bundled, not what runs.
 
 ## Features
 
-- **WASM Powered**: TF.js WebAssembly backend with auto-detection of SIMD and multi-threading support.
+- **Photo Compare**: 1-100 photos of one person, then check other photos one by one. Choose face-api (default) or SFace (about 24 MB extra, downloaded on first use).
+- **App shell**: English, 中文, Bahasa Melayu, Tiếng Việt, 日本語, 한국어; light/dark; installable PWA.
 - **Face Registration**: Captures 20 diverse face samples with quality + consistency checks. Saves to IndexedDB with optional JSON export.
 - **Face Verification**: Real-time 1:N identity matching against registered users.
 - **Image Verification**: Upload a photo to match against registered profiles.
@@ -21,6 +26,7 @@ A high-performance, browser-based face recognition system built with [face-api.j
 Face-API-WASM/
 ├── home.html                  # Landing page with navigation
 ├── index.html                 # Technical demo: WASM backend + model loading
+├── face_compare.html          # Photo Compare (face-api or SFace)
 ├── face_register.html         # Face registration UI
 ├── face_verify.html           # 1:N real-time verification
 ├── face_verify_adhoc.html     # Ad-hoc: upload reference + verify
@@ -29,10 +35,15 @@ Face-API-WASM/
 │
 ├── js/
 │   ├── core/
+│   │   ├── FaceCompare.js            # Photo Compare scoring, per model
+│   │   ├── SFace.js                  # SFace on onnxruntime-web
+│   │   ├── Download.js               # Download progress and stall timeout
 │   │   ├── FaceMatcher.js            # 1:N matching logic
 │   │   ├── FaceStorage.js            # IndexedDB CRUD + JSON import/export
 │   │   └── FaceRegistrationManager.js # State-machine for registration flow
+│   ├── ui/                           # shell.js (header, theme, PWA), i18n.js
 │   └── lib/                          # Bundled libraries (offline)
+│       ├── ort/                      # onnxruntime-web (SFace only)
 │       ├── tf.min.js                 # TensorFlow.js core
 │       ├── tf-backend-wasm.js        # WASM backend loader
 │       ├── tfjs-backend-wasm.wasm            # Plain WASM
@@ -45,7 +56,8 @@ Face-API-WASM/
 │   ├── tiny_face_detector_model.*    # Fast detector (190 KB)
 │   ├── ssd_mobilenetv1_model.*       # Accurate detector (5.4 MB)
 │   ├── face_landmark_68_model.*      # 68-point landmark detection
-│   └── face_recognition_model.*      # 128-d face descriptor
+│   ├── face_recognition_model.*      # 128-d face descriptor
+│   └── sface/                        # SFace int8 model, 9.4 MB, Apache 2.0
 │
 ├── examples/
 │   └── TMS/                          # Time & Attendance System example
@@ -268,6 +280,8 @@ Tree-based nearest-neighbor indexes degrade to linear scan above ~20 dimensions 
 
 - [TensorFlow.js](https://www.tensorflow.org/js) — ML compute
 - [face-api.js (vladmandic fork)](https://github.com/vladmandic/face-api) — face detection, landmark detection, face recognition
+- [ONNX Runtime Web](https://onnxruntime.ai/) — runs SFace
+- [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) (OpenCV Zoo) — optional recognition model
 
 ---
 
@@ -286,7 +300,7 @@ Quick summary:
 - ⛔ Random action challenge liveness — **banned** (decided 2026-06-14). Do not implement blink / smile / mouth-open / head-turn / random gesture challenge flows.
 - ⛔ PIN/admin-confirm fallback — **banned** (decided 2026-06-14). Do not use PIN or manager/admin approval as anti-spoofing fallback.
 
-Run tests: `node --test js/core/core.test.js`, `node --test examples/TMS/js/tms-liveness.test.js`, and `node --test examples/TMS/js/tms-geometry.test.js`.
+Run checks: `npm ci`, then `npm run lint && npm run test:all`.
 
 **Debug overlay:** append `?debug=1` to any verify/register page URL (e.g. `face_verify.html?debug=1`) to show a live FPS / inference-ms / match-ms / backend / model panel.
 
