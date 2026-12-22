@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Quick Demo - Ad-hoc Verification</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -70,7 +70,7 @@
             background: var(--bg-card);
             border-radius: 16px;
             padding: 20px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
             flex: 1;
             min-width: 300px;
             max-width: 480px;
@@ -106,7 +106,7 @@
 
         /* 上传区域 */
         .upload-zone {
-            border: 2px dashed rgba(255, 255, 255, 0.2);
+            border: 2px dashed var(--border, rgba(255, 255, 255, 0.2));
             border-radius: 12px;
             padding: 30px 20px;
             text-align: center;
@@ -246,7 +246,7 @@
             border-radius: 12px;
             overflow: hidden;
             background: var(--bg-dark);
-            border: 2px solid rgba(255, 255, 255, 0.1);
+            border: 2px solid var(--border, rgba(255, 255, 255, 0.1));
         }
 
         #videoWrapper.matched {
@@ -351,7 +351,7 @@
         .btn-secondary {
             background: var(--bg-dark);
             color: var(--text-primary);
-            border: 1px solid rgba(255, 255, 255, 0.2);
+            border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
         }
 
         .btn-secondary:hover:not(:disabled) {
@@ -418,6 +418,9 @@
     <script src="./js/core/utils.js"></script>
     <script src="./js/core/FaceMatcher.js?v=2"></script>
     <script src="./js/core/PerfOverlay.js"></script>
+    <script src="./js/ui/i18n.js"></script>
+    <script src="./js/ui/shell.js"></script>
+    <link rel="stylesheet" href="./css/shell.css" />
 </head>
 
 <body>

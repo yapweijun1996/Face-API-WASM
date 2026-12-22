@@ -12,8 +12,13 @@
 
     /** Averaging the few nearest references stops one odd photo out of 100 deciding alone. */
     const NEAREST_K = 3;
-    /** Scores within this distance of the threshold are reported as unsure. */
-    const UNSURE_MARGIN = 0.05;
+    /** Scores this many points under the required score are reported as unsure. */
+    const UNSURE_POINTS = 15;
+    /**
+     * [distance, score] anchors. This is a readable rescaling, not a probability:
+     * 85 sits at distance 0.38 because a different person has scored 0.42.
+     */
+    const SCALE = [[0, 100], [0.38, 85], [0.48, 70], [0.9, 0]];
 
     /**
      * @param {ArrayLike<number>} query
@@ -34,10 +39,20 @@
         };
     }
 
+    /** Whole-number match score (0..100) for a distance. */
+    function toScore(distance) {
+        const upper = SCALE.findIndex(([d]) => distance <= d);
+        if (upper === 0) return 100;
+        if (upper === -1) return 0;
+        const [d0, s0] = SCALE[upper - 1];
+        const [d1, s1] = SCALE[upper];
+        return Math.floor(s0 + ((distance - d0) / (d1 - d0)) * (s1 - s0) + 1e-9);
+    }
+
     /** @returns {'same'|'unsure'|'different'} */
-    function verdict(score, threshold) {
-        if (score <= threshold - UNSURE_MARGIN) return 'same';
-        if (score <= threshold + UNSURE_MARGIN) return 'unsure';
+    function verdict(score, required) {
+        if (score >= required) return 'same';
+        if (score >= required - UNSURE_POINTS) return 'unsure';
         return 'different';
     }
 
@@ -55,7 +70,7 @@
         }, []);
     }
 
-    const api = { scoreAgainst, verdict, findOutliers, NEAREST_K, UNSURE_MARGIN };
+    const api = { scoreAgainst, toScore, verdict, findOutliers, NEAREST_K, UNSURE_POINTS };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.FaceCompare = api;
 

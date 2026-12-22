@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>FaceAPI Warm-up Demo</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -175,7 +175,7 @@
             overflow: hidden;
             background: var(--bg-card);
             box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
         }
 
         #video,
@@ -257,6 +257,9 @@
 
     <!-- face-api.js bundles TF.js + WASM backend — single source of truth -->
     <script src="./js/lib/face-api.js"></script>
+    <script src="./js/ui/i18n.js"></script>
+    <script src="./js/ui/shell.js"></script>
+    <link rel="stylesheet" href="./css/shell.css" />
 </head>
 
 <body>

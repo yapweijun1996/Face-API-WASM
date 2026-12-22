@@ -18,7 +18,7 @@
  * clients.claim() takes control. Pages are reloaded by the browser on next nav.
  */
 
-const VERSION = 'faceapi-v3';
+const VERSION = 'faceapi-v4';
 const APP_CACHE = `app-${VERSION}`;
 const STATIC_CACHE = `static-${VERSION}`;
 
@@ -33,6 +33,10 @@ const APP_SHELL = [
     './face_verify_adhoc.html',
     './face_compare.html',
     './settings.html',
+    './offline.html',
+    './css/shell.css',
+    './js/ui/i18n.js',
+    './js/ui/shell.js',
     './manifest.webmanifest',
     './favicon.svg',
     './icons/icon-192.png',
@@ -53,9 +57,13 @@ self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(APP_CACHE).then((c) => c.addAll(APP_SHELL)).catch(() => {})
     );
-    // New SW activates as soon as it finishes installing — these are stateless
+    // The new SW waits as soon as it finishes installing — these are stateless
     // demo pages (no in-progress flow to protect, unlike TMS clock-in).
-    self.skipWaiting();
+});
+
+// A new version waits until the person presses "Update now".
+self.addEventListener('message', (event) => {
+    if (event.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -109,7 +117,7 @@ async function networkFirst(req) {
         if (hit) return hit;
         // Offline navigation with no cached match → fall back to the home shell.
         if (req.mode === 'navigate') {
-            const shell = await cache.match('./home.html');
+            const shell = await cache.match('./offline.html');
             if (shell) return shell;
         }
         return Response.error();

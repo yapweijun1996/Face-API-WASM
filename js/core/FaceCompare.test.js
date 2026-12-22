@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 
 require('./utils.js');
-const { scoreAgainst, verdict, findOutliers } = require('./FaceCompare.js');
+const { scoreAgainst, toScore, verdict, findOutliers } = require('./FaceCompare.js');
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
 
@@ -23,11 +23,16 @@ test('scoreAgainst: averages the 3 nearest, not the single best', () => {
     assert.strictEqual(r.bestIndex, 1);
 });
 
+test('toScore: anchors, ends and order', () => {
+    assert.deepStrictEqual([0, 0.38, 0.48, 0.9, 2].map(toScore), [100, 85, 70, 0, 0]);
+    assert.ok(toScore(0.2) > toScore(0.3));
+});
+
 test('verdict: same, unsure and different bands', () => {
-    assert.strictEqual(verdict(0.40, 0.5), 'same');
-    assert.strictEqual(verdict(0.48, 0.5), 'unsure');
-    assert.strictEqual(verdict(0.54, 0.5), 'unsure');
-    assert.strictEqual(verdict(0.60, 0.5), 'different');
+    assert.strictEqual(verdict(85, 85), 'same');
+    assert.strictEqual(verdict(84, 85), 'unsure');
+    assert.strictEqual(verdict(70, 85), 'unsure');
+    assert.strictEqual(verdict(69, 85), 'different');
 });
 
 test('findOutliers: flags the reference far from all others', () => {
@@ -36,4 +41,9 @@ test('findOutliers: flags the reference far from all others', () => {
 
 test('findOutliers: needs at least 3 references', () => {
     assert.deepStrictEqual(findOutliers([[0], [3]]), []);
+});
+
+test('verdict: a reported look-alike (distance 0.42) is not "same" at 85', () => {
+    assert.strictEqual(verdict(toScore(0.42), 85), 'unsure');
+    assert.strictEqual(verdict(toScore(0.34), 85), 'same');
 });

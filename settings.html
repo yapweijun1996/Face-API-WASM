@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Settings - Face Recognition System</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -61,7 +61,7 @@
             padding: 20px;
             width: 100%;
             max-width: 600px;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
         }
 
         .section-header {
@@ -70,7 +70,7 @@
             gap: 10px;
             margin-bottom: 16px;
             padding-bottom: 12px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
         }
 
         .section-icon {
@@ -130,7 +130,7 @@
         input[type="text"],
         select {
             background: var(--bg-dark);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
             border-radius: 6px;
             padding: 8px 12px;
             color: var(--text-primary);
@@ -261,7 +261,7 @@
         .btn-secondary {
             background: var(--bg-card-hover);
             color: var(--text-primary);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
         }
 
         .btn-secondary:hover {
@@ -500,6 +500,9 @@
 
     <!-- 我们的模块 -->
     <script src="./js/core/FaceStorage.js"></script>
+    <script src="./js/ui/i18n.js"></script>
+    <script src="./js/ui/shell.js"></script>
+    <link rel="stylesheet" href="./css/shell.css" />
 </head>
 
 <body>

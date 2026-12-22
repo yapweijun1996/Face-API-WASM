@@ -1,0 +1,65 @@
+/* Shared shell + light theme. Linked after each page's own <style>. */
+:root { --border: rgba(255, 255, 255, 0.12); color-scheme: dark; }
+:root[data-theme="light"] {
+    color-scheme: light;
+    --border: rgba(10, 40, 30, 0.16);
+    --primary-green: #00875a; --primary-green-hover: #006f4a; --primary-green-glow: rgba(0, 135, 90, 0.25);
+    --bg-dark: #f4f7f6; --bg-card: #ffffff; --bg-card-hover: #e9f0ed;
+    --text-primary: #14201c; --text-secondary: #4f5d58;
+    --error-red: #c22536; --warning-yellow: #8f5b00; --info-blue: #1b6fa8; --accent-purple: #7a3f95; --accent-cyan: #00797a;
+    --bg: #f4f7f6; --panel: #ffffff; --raised: #eef3f1; --line: #d3ddd9; --text: #14201c; --muted: #4f5d58;
+    --accent: #00875a; --same: #00754e; --unsure: #8f5b00; --different: #c22536;
+}
+
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+body {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+:focus-visible { outline: 2px solid var(--primary-green, #00d084); outline-offset: 2px; }
+
+.app-bar {
+    align-self: stretch; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    width: 100%; max-width: 1400px; margin: 0 auto 8px; padding-top: env(safe-area-inset-top);
+}
+.app-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.app-home, .app-controls select, .app-controls button {
+    display: inline-flex; align-items: center; width: auto; min-width: 44px; min-height: 44px; margin: 0; padding: 0 12px;
+    font: 14px/1.2 system-ui, sans-serif; color: var(--text-primary, var(--text, #f0f0f0));
+    background: var(--bg-card, var(--panel, #1a1a1a)); border: 1px solid var(--border); border-radius: 10px;
+    text-decoration: none; box-shadow: none; cursor: pointer;
+}
+.app-controls button.ready { background: var(--primary-green, #00d084); color: #fff; border-color: transparent; }
+.app-version { font: 12px system-ui, sans-serif; color: var(--text-secondary, var(--muted, #a0a0a0)); }
+
+/* Every page: finger-sized controls. */
+button:not(.remove):not(.photo), a.back-link, input[type="text"], input[type="number"], select { min-height: 44px; }
+
+/* Text drawn over camera or photo areas stays light in both themes. */
+:root[data-theme="light"] :is(#videoWrapper, .video-container, .result-info, #matchResult) {
+    --text-primary: #f0f0f0; --text-secondary: #c4ccc9;
+}
+:root[data-theme="light"] :is(#matchResult, .result-info) { color: #f0f0f0; }
+
+@media (max-width: 560px) {
+    .app-version { display: none; }
+    .app-bar { gap: 6px; }
+}
+
+/* Light theme: page gradients were designed for a dark background. */
+:root[data-theme="light"] h1 { background-image: none; -webkit-text-fill-color: currentColor; color: var(--text-primary, var(--text)); }
+:root[data-theme="light"] .card.featured { background: #e4f4ec; border-color: var(--primary-green); }
+
+body > header { flex-wrap: wrap; }
+body > header h1 { white-space: nowrap; }
+
+@media (max-width: 560px) {
+    .app-home, .app-controls select, .app-controls button { padding: 0 8px; font-size: 13px; }
+    .app-controls select { max-width: 112px; }
+    /* Icon only until there is an update to offer; the label stays available to screen readers. */
+    .app-controls .app-update:not(.ready) { font-size: 0; }
+    .app-controls .app-update:not(.ready)::before { content: '↻'; font-size: 18px; }
+    body > header .app-controls { width: 100%; justify-content: flex-end; }
+}
+:root[data-theme="light"] .tag-example { color: #00603f; }
