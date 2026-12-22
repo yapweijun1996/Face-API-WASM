@@ -72,3 +72,14 @@ body > header h1 { white-space: nowrap; }
     body > header:not(.app-bar) .app-controls { width: 100%; justify-content: flex-end; }
 }
 :root[data-theme="light"] .tag-example { color: #00603f; }
+
+/* White on the page's usual red is only 3.3:1. */
+.btn-danger, .btn-danger:hover:not(:disabled), .error-content button, .error-content button:hover:not(:disabled) { background: #c22536; color: #fff; }
+
+/* Blurry / too dark hint over a camera picture. */
+.quality-note {
+    position: absolute; z-index: 5; top: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%;
+    padding: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.85); color: #ffb020; font: 600 13px/1.4 system-ui, sans-serif; text-align: center;
+}
+.quality-note[hidden] { display: none; }
+.result-warning { display: block; margin-top: 2px; color: #ffb020; font-size: 12px; font-weight: 600; }

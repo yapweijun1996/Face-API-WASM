@@ -1,7 +1,7 @@
 # Context
 
 Read this first. It holds what you cannot quickly learn from the code; follow the pointers for the rest.
-Last checked: 2026-12-22 (app 1.6.0).
+Last checked: 2026-12-22 (app 1.7.0).
 
 ## What this is
 
@@ -71,6 +71,10 @@ Liveness is the VLM path in `examples/TMS/` only.
 
 Blur and darkness warnings (`js/core/Quality.js`) were set on the same photos: no untouched photo was flagged,
 mild blur passes, and no real camera photo was tried.
+The same limits drive the hint on the registration and verification pages, including live video, where they
+are the least tested: webcam frames are softer than the photos they were set on.
+Registration does not capture frames that get a warning, so a false "blurry" there stalls registration.
+If that is reported, lower the limit or accept frames after a timeout.
 
 ## Models and licences
 

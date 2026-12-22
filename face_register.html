@@ -467,6 +467,8 @@
     <script src="./js/core/DeviceProfile.js"></script>
     <script src="./js/core/PerfOverlay.js"></script>
     <script src="./js/core/utils.js"></script>
+    <script src="./js/core/SFace.js"></script>
+    <script src="./js/core/Quality.js"></script>
     <script src="./js/core/FaceStorage.js"></script>
     <script src="./js/core/FaceRegistrationManager.js"></script>
     <script src="./js/ui/i18n.js"></script>
@@ -1031,6 +1033,8 @@
             }
         }
 
+        const checkQuality = Quality.watch(document.getElementById('video'));
+
         async function runDetectionLoop() {
             // 根据设置选择检测器
             let options;
@@ -1097,6 +1101,7 @@
                         }
                     }
 
+                    checkQuality(detection);
                     // Clear overlay
                     overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
 
@@ -1129,7 +1134,12 @@
                         );
                     }
 
-                    if (detection) {
+                    // A dark or blurry frame would weaken the saved face, so it is not captured.
+                    const problem = detection ? Quality.check(video, detection.landmarks.positions) : '';
+
+                    if (problem) {
+                        showFeedback(problem, 'error', 1000);
+                    } else if (detection) {
                         // Draw face box
                         const box = detection.detection.box;
                         overlayCtx.strokeStyle = '#00d084';

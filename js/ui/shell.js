@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '1.6.0';
+    const VERSION = '1.7.0';
     const root = document.documentElement;
     const I18N = window.FaceI18n;
     const read = (key) => { try { return localStorage.getItem(key); } catch (_) { return null; } };

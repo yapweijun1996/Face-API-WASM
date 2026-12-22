@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { measure, warning } = require('./Quality.js');
+const { measure, warning, steady } = require('./Quality.js');
 
 /** A 112x112 picture whose grey value comes from f(x, y). */
 function picture(f) {
@@ -26,4 +26,9 @@ test('warning: dim but sharp is dark, not blurry', () => {
 
 test('warning: dark and featureless is both', () => {
     assert.strictEqual(warning(measure(picture(() => 20))), 'Blurry and too dark');
+});
+
+test('steady: shows a value only after it repeats', () => {
+    const settle = steady();
+    assert.deepStrictEqual(['Too dark', '', 'Too dark', 'Too dark', '', ''].map(settle), ['', '', '', 'Too dark', 'Too dark', '']);
 });
