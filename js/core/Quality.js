@@ -81,6 +81,19 @@
         };
     }
 
+    /**
+     * Whether to skip a frame that has a problem. A camera that is always soft or dim must still be
+     * usable, so after `limit` ms of nothing but bad frames they are let through until a good one.
+     */
+    function gate(limit = 15000) {
+        let since = null;
+        return (problem, now) => {
+            if (!problem) since = null;
+            else if (since === null) since = now;
+            return Boolean(problem) && now - since < limit;
+        };
+    }
+
     /** Put the warning over a video (or remove it with ''). */
     function show(video, text) {
         const box = video.parentElement;
@@ -116,7 +129,7 @@
         };
     }
 
-    const api = { measure, warning, check, steady, watch };
+    const api = { measure, warning, check, steady, gate, watch };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Quality = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

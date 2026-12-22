@@ -1036,6 +1036,7 @@
         const checkQuality = Quality.watch(document.getElementById('video'));
 
         async function runDetectionLoop() {
+            const skipFrame = Quality.gate();
             // 根据设置选择检测器
             let options;
             const detectorModel = CONFIG.detection.detectorModel;
@@ -1134,10 +1135,11 @@
                         );
                     }
 
-                    // A dark or blurry frame would weaken the saved face, so it is not captured.
+                    // A dark or blurry frame would weaken the saved face, so it is not captured,
+                    // unless the camera has given nothing better for 15 seconds.
                     const problem = detection ? Quality.check(video, detection.landmarks.positions) : '';
 
-                    if (problem) {
+                    if (detection && skipFrame(problem, now)) {
                         showFeedback(problem, 'error', 1000);
                     } else if (detection) {
                         // Draw face box
