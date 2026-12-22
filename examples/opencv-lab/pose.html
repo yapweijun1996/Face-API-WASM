@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>3D pose (solvePnP)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<main>
+    <a class="back" href="./index.html">&larr; All tests</a>
+    <h1>3D pose (solvePnP)</h1>
+    <p>Estimates how a square is turned, from an ArUco marker or four corners you tap. Runs on this device; nothing is uploaded.</p>
+    <div id="app"></div>
+    <p class="limits"><strong>Limits:</strong> The camera is not calibrated, so angles and distance are estimates.</p>
+</main>
+<script src="./js/common.js"></script>
+<script src="./js/demo-util.js"></script>
+<script src="./js/feature-util.js"></script>
+<script src="./js/aruco-util.js"></script>
+<script src="./js/pose.js"></script>
+</body>
+</html>

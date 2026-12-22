@@ -1,0 +1,48 @@
+* { box-sizing: border-box; }
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+body { margin: 0; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); font: 16px/1.5 system-ui, sans-serif; background: #f4f5f3; color: #17201c; }
+main { max-width: 1040px; margin: 0 auto; }
+h1 { margin: 0 0 4px; font-size: 26px; line-height: 1.25; }
+h2 { margin: 24px 0 8px; font-size: 17px; }
+p { margin: 0 0 16px; color: #56615c; }
+a { color: #0b6b4a; }
+.back { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; font-weight: 600; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+button, label.pick { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 8px 16px; border: 1px solid #cdd4d0; border-radius: 10px; background: #fff; font: inherit; color: inherit; cursor: pointer; }
+label.pick { background: #0b6b4a; border-color: #0b6b4a; color: #fff; font-weight: 600; }
+label.pick:focus-within, button:focus-visible, a:focus-visible { outline: 3px solid #e0a100; }
+input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+button:disabled, label.pick:has(:disabled) { opacity: 0.5; cursor: default; }
+#status { min-height: 24px; margin-bottom: 12px; font-weight: 600; color: #17201c; }
+#status.busy::before { content: ""; display: inline-block; width: 16px; height: 16px; margin-right: 8px; vertical-align: -3px; border: 3px solid #cdd4d0; border-top-color: #0b6b4a; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.reading { margin-bottom: 16px; padding: 12px 16px; background: #e7f1ec; border: 1px solid #c3dbd0; border-radius: 14px; overflow-wrap: anywhere; }
+.reading strong { display: block; font-size: 18px; }
+.reading ul { margin: 6px 0 0; padding-left: 20px; }
+.views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.views.one { grid-template-columns: minmax(0, 1fr); max-width: 640px; }
+figure { margin: 0; min-width: 0; padding: 12px; background: #fff; border: 1px solid #dde2df; border-radius: 14px; }
+figcaption { margin-bottom: 8px; font-weight: 600; }
+figure canvas { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; }
+.crops { display: flex; flex-wrap: wrap; gap: 8px; }
+.crops figure { padding: 6px; border-radius: 8px; font-size: 13px; }
+.crops figcaption { margin: 0 0 2px; color: #56615c; }
+.crops canvas { max-width: min(100%, 220px); max-height: 120px; }
+.limits { margin-top: 24px; padding-top: 12px; border-top: 1px solid #dde2df; font-size: 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; padding: 0; list-style: none; }
+.cards a { display: block; height: 100%; min-height: 44px; padding: 14px 16px; background: #fff; border: 1px solid #dde2df; border-radius: 14px; color: inherit; text-decoration: none; }
+.cards a:hover { border-color: #0b6b4a; }
+.cards strong { display: block; color: #0b6b4a; }
+.cards span { font-size: 14px; color: #56615c; }
+[hidden] { display: none !important; }
+@media (max-width: 640px) { .views { grid-template-columns: minmax(0, 1fr); } }
+.controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; margin-bottom: 8px; }
+.control { display: flex; flex-direction: column; min-width: 0; font-weight: 600; }
+.control output { font-weight: 400; color: #56615c; }
+select, input[type=range] { width: 100%; min-height: 44px; font: inherit; }
+select { padding: 6px 10px; border: 1px solid #cdd4d0; border-radius: 10px; background: #fff; color: inherit; }
+canvas.draw { touch-action: none; cursor: crosshair; }
+.cards li { display: flex; align-items: stretch; gap: 4px; }
+.cards a { flex: 1; min-width: 0; }
+.cards input { flex: none; width: 44px; height: 44px; margin: 0; align-self: center; accent-color: #0b6b4a; }
+@media (max-width: 340px) { .cards { grid-template-columns: minmax(0, 1fr); } }

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Segmentation and repair</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<main>
+    <a class="back" href="./index.html">&larr; All tests</a>
+    <h1>Segmentation and repair</h1>
+    <p>GrabCut cut-out, watershed splitting and inpainting. Runs on this device; nothing is uploaded.</p>
+    <div id="app"></div>
+    <p class="limits"><strong>Limits:</strong> GrabCut runs on a 500 px copy and needs contrast between subject and background. Watershed suits round, similar objects. Inpainting cannot invent detail in large holes.</p>
+</main>
+<script src="./js/common.js"></script>
+<script src="./js/demo-util.js"></script>
+<script src="./js/segment.js"></script>
+</body>
+</html>

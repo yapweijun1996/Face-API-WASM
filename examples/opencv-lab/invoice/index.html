@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Invoice Straightener</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+<main>
+    <a class="back" href="../index.html">&larr; All tests</a>
+    <h1>Invoice Straightener</h1>
+    <p>Photograph a page on a darker table. It is processed on this device and not uploaded.</p>
+    <div class="bar">
+        <label class="pick">Choose photo<input type="file" id="file" accept="image/*" disabled></label>
+        <button type="button" data-case="tilted" disabled>Sample: tilted</button>
+        <button type="button" data-case="steep" disabled>Sample: steep angle</button>
+        <button type="button" data-case="rotated" disabled>Sample: rotated</button>
+        <button type="button" data-case="shadow" disabled>Sample: shadow</button>
+        <button type="button" data-case="paleTable" disabled>Sample: pale table</button>
+    </div>
+    <p id="status" role="status">Loading OpenCV.js (about 11 MB)...</p>
+    <div class="views" id="views" hidden>
+        <figure><figcaption>Photo</figcaption><canvas id="before"></canvas></figure>
+        <figure><figcaption>Straightened</figcaption><canvas id="after"></canvas></figure>
+    </div>
+    <p class="limits"><strong>Limits:</strong> needs all four corners in the photo and a table that contrasts with the paper. Curled or folded pages stay curved.</p>
+</main>
+<script src="./deskew.js"></script>
+<script src="./sample.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

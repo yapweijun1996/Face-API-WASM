@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>OpenCV.js lab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<main>
+    <h1>OpenCV.js lab</h1>
+    <p>Test checklist for OpenCV.js 4.14.0. Open each item, run its sample, then try your own image, and tick it off. Everything runs in the browser. The first test downloads about 11 MB.</p>
+    <p id="progress" role="status"></p>
+    <h2>Practical tests</h2>
+    <ul class="cards">
+        <li><input type="checkbox" id="c-quality" aria-label="Tested: Photo quality check"><a href="./quality.html"><strong>1. Photo quality check</strong><span>Blurry, too dark, glare</span></a></li>
+        <li><input type="checkbox" id="c-scan" aria-label="Tested: Black-and-white scan"><a href="./scan.html"><strong>2. Black-and-white scan</strong><span>Adaptive threshold</span></a></li>
+        <li><input type="checkbox" id="c-deskew" aria-label="Tested: Straighten crooked text"><a href="./deskew.html"><strong>3. Straighten crooked text</strong><span>Measure and undo tilt</span></a></li>
+        <li><input type="checkbox" id="c-table" aria-label="Tested: Table cells"><a href="./table.html"><strong>4. Table cells</strong><span>Find lines, cut cells</span></a></li>
+        <li><input type="checkbox" id="c-stamp" aria-label="Tested: Stamp and signature areas"><a href="./stamp.html"><strong>5. Stamp and signature areas</strong><span>Mark likely areas</span></a></li>
+        <li><input type="checkbox" id="c-count" aria-label="Tested: Count objects"><a href="./count.html"><strong>6. Count objects</strong><span>Plain background</span></a></li>
+        <li><input type="checkbox" id="c-diff" aria-label="Tested: Image difference"><a href="./diff.html"><strong>7. Image difference</strong><span>Box what changed</span></a></li>
+        <li><input type="checkbox" id="c-match" aria-label="Tested: Find a button"><a href="./match.html"><strong>8. Find a button</strong><span>Template matching in a screenshot</span></a></li>
+        <li><input type="checkbox" id="c-qr" aria-label="Tested: QR code reading"><a href="./qr.html"><strong>9. QR code reading</strong><span>Built-in QR detector</span></a></li>
+        <li><input type="checkbox" id="c-invoice" aria-label="Tested: Invoice straightener"><a href="./invoice/index.html"><strong>10. Invoice straightener</strong><span>Find a page and flatten it</span></a></li>
+    </ul>
+    <h2>Fundamentals</h2>
+    <ul class="cards">
+        <li><input type="checkbox" id="c-io" aria-label="Tested: Video and camera input"><a href="./io.html"><strong>11. Video and camera input</strong><span>Canvas, camera, video frames, sliders</span></a></li>
+        <li><input type="checkbox" id="c-basics" aria-label="Tested: Image basics"><a href="./basics.html"><strong>12. Image basics</strong><span>Crop, resize, rotate, flip, channels, add, colour spaces</span></a></li>
+        <li><input type="checkbox" id="c-filters" aria-label="Tested: Smoothing filters"><a href="./filters.html"><strong>13. Smoothing filters</strong><span>Mean, Gaussian, median, bilateral</span></a></li>
+        <li><input type="checkbox" id="c-threshold" aria-label="Tested: Threshold and morphology"><a href="./threshold.html"><strong>14. Threshold and morphology</strong><span>Fixed, Otsu, adaptive, erode, dilate, open, close</span></a></li>
+        <li><input type="checkbox" id="c-enhance" aria-label="Tested: Contrast enhancement"><a href="./enhance.html"><strong>15. Contrast enhancement</strong><span>Histogram, equalise, CLAHE</span></a></li>
+    </ul>
+    <h2>Shapes and geometry</h2>
+    <ul class="cards">
+        <li><input type="checkbox" id="c-contours" aria-label="Tested: Edges and contours"><a href="./contours.html"><strong>16. Edges and contours</strong><span>Canny, Sobel, contours, components, distance</span></a></li>
+        <li><input type="checkbox" id="c-hough" aria-label="Tested: Hough lines and circles"><a href="./hough.html"><strong>17. Hough lines and circles</strong><span>Straight lines and circles</span></a></li>
+        <li><input type="checkbox" id="c-geometry" aria-label="Tested: Geometry"><a href="./geometry.html"><strong>18. Geometry</strong><span>Affine, perspective, remap, homography</span></a></li>
+        <li><input type="checkbox" id="c-pose" aria-label="Tested: 3D pose"><a href="./pose.html"><strong>19. 3D pose</strong><span>solvePnP from a marker or tapped corners</span></a></li>
+        <li><input type="checkbox" id="c-colours" aria-label="Tested: Dominant colours"><a href="./colours.html"><strong>20. Dominant colours</strong><span>k-means palette</span></a></li>
+    </ul>
+    <h2>Recognition</h2>
+    <ul class="cards">
+        <li><input type="checkbox" id="c-segment" aria-label="Tested: Segmentation and repair"><a href="./segment.html"><strong>21. Segmentation and repair</strong><span>GrabCut, watershed, inpaint</span></a></li>
+        <li><input type="checkbox" id="c-features" aria-label="Tested: Feature matching"><a href="./features.html"><strong>22. Feature matching</strong><span>ORB, AKAZE, BRISK (and template above)</span></a></li>
+        <li><input type="checkbox" id="c-detect" aria-label="Tested: Faces and people"><a href="./detect.html"><strong>23. Faces and people</strong><span>YuNet ONNX, Haar face and eyes, HOG</span></a></li>
+        <li><input type="checkbox" id="c-aruco" aria-label="Tested: ArUco markers"><a href="./aruco.html"><strong>24. ArUco markers</strong><span>Detect marker ids (QR is above)</span></a></li>
+        <li><input type="checkbox" id="c-video" aria-label="Tested: Video analysis"><a href="./video.html"><strong>25. Video analysis</strong><span>Background, optical flow, MeanShift, CamShift, TrackerMIL</span></a></li>
+    </ul>
+    <h2>Not in this build</h2>
+    <p>These are missing from this OpenCV.js file, so they are not offered: barcode reading (no BarcodeDetector), face recognition (no FaceRecognizerSF), SIFT, Kalman filter, image stitching, KNN background subtraction and the KCF tracker.</p>
+</main>
+<script src="./js/checklist.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>QR code reading</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<main>
+    <a class="back" href="./index.html">&larr; All tests</a>
+    <h1>QR code reading</h1>
+    <p>Finds a QR code and reads its text with the QR detector built into OpenCV.js. Runs on this device; nothing is uploaded.</p>
+    <div id="app"></div>
+    <p class="limits"><strong>Limits:</strong> Reads one code per image. This detector sometimes misses even a clean code, and small, blurred, damaged or strongly tilted codes fail more often; take another photo if so. Other barcode types are not read here. The decoded text is shown only; links are not opened.</p>
+</main>
+<script src="./js/common.js"></script>
+<script src="./js/qr-sample.js"></script>
+<script src="./js/qr.js"></script>
+</body>
+</html>

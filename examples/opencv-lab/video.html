@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Video analysis</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<main>
+    <a class="back" href="./index.html">&larr; All tests</a>
+    <h1>Video analysis</h1>
+    <p>Background subtraction, optical flow, MeanShift, CamShift and TrackerMIL on a moving sample, camera or video. Runs on this device; nothing is uploaded.</p>
+    <div id="app"></div>
+    <p class="limits"><strong>Limits:</strong> Frames are shrunk to 480 px. Background subtraction assumes a still camera. Trackers drift or lose the target when it is hidden or moves fast; MeanShift and CamShift need a distinct colour.</p>
+</main>
+<script src="./js/common.js"></script>
+<script src="./js/demo-util.js"></script>
+<script src="./js/videolab.js"></script>
+<script src="./js/video.js"></script>
+</body>
+</html>
