@@ -9,6 +9,7 @@
     --error-red: #c22536; --warning-yellow: #8f5b00; --info-blue: #1b6fa8; --accent-purple: #7a3f95; --accent-cyan: #00797a;
     --bg: #f4f7f6; --panel: #ffffff; --raised: #eef3f1; --line: #d3ddd9; --text: #14201c; --muted: #4f5d58;
     --accent: #00875a; --same: #00754e; --unsure: #8f5b00; --different: #c22536;
+    --on-primary: #fff;
 }
 
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
@@ -30,7 +31,8 @@ body {
     background: var(--bg-card, var(--panel, #1a1a1a)); border: 1px solid var(--border); border-radius: 10px;
     text-decoration: none; box-shadow: none; cursor: pointer;
 }
-.app-controls button.ready { background: var(--primary-green, #00d084); color: #fff; border-color: transparent; }
+.app-controls button:hover:not(:disabled) { background: var(--bg-card-hover, var(--raised, #252525)); box-shadow: none; transform: none; }
+.app-controls button.ready, .app-controls button.ready:hover:not(:disabled) { background: var(--primary-green, #00d084); color: var(--on-primary, #000); border-color: transparent; }
 .app-version { font: 12px system-ui, sans-serif; color: var(--text-secondary, var(--muted, #a0a0a0)); }
 
 /* Every page: finger-sized controls. */
@@ -41,6 +43,13 @@ button:not(.remove):not(.photo), a.back-link, input[type="text"], input[type="nu
     --text-primary: #f0f0f0; --text-secondary: #c4ccc9;
 }
 :root[data-theme="light"] :is(#matchResult, .result-info) { color: #f0f0f0; }
+/* The camera placeholder sits on the page background, not on a picture. */
+:root[data-theme="light"] .video-placeholder { --text-secondary: #4f5d58; }
+
+/* Names drawn over pictures: a solid band and bright colours, readable even over white. */
+#matchResult, .result-card .result-info { background: rgba(0, 0, 0, 0.85); padding-top: 10px; }
+#matchResult.matched .match-name, .result-card.matched .result-name { color: #00d084; }
+#matchResult.no-match .match-name, .result-card.no-match .result-name { color: #ff8a94; }
 
 @media (max-width: 560px) {
     .app-version { display: none; }
@@ -60,6 +69,6 @@ body > header h1 { white-space: nowrap; }
     /* Icon only until there is an update to offer; the label stays available to screen readers. */
     .app-controls .app-update:not(.ready) { font-size: 0; }
     .app-controls .app-update:not(.ready)::before { content: '↻'; font-size: 18px; }
-    body > header .app-controls { width: 100%; justify-content: flex-end; }
+    body > header:not(.app-bar) .app-controls { width: 100%; justify-content: flex-end; }
 }
 :root[data-theme="light"] .tag-example { color: #00603f; }

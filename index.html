@@ -144,7 +144,7 @@
             font-size: 14px;
             font-weight: 500;
             background: var(--primary-green);
-            color: #000;
+            color: var(--on-primary, #000);
             transition: all 0.2s ease;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
         }
@@ -235,7 +235,8 @@
         }
 
         .error-content button:hover:not(:disabled) {
-            background: #ff6b7a;
+            background: #c22536;
+            color: #fff;
             box-shadow: 0 4px 16px rgba(255, 71, 87, 0.4);
         }
 

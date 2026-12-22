@@ -192,8 +192,9 @@
             bottom: 0;
             left: 0;
             right: 0;
-            background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
-            padding: 16px 4px 4px;
+            background: rgba(0, 0, 0, 0.85);
+            color: #fff;
+            padding: 4px;
             font-size: 10px;
             text-align: center;
             white-space: nowrap;
@@ -329,12 +330,13 @@
 
         .btn-primary {
             background: var(--accent-cyan);
-            color: #000;
+            color: var(--on-primary, #000);
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
         }
 
         .btn-primary:hover:not(:disabled) {
             background: #00e5df;
+            color: #000;
             transform: translateY(-1px);
             box-shadow: 0 4px 16px rgba(0, 206, 201, 0.4);
         }
@@ -345,7 +347,7 @@
         }
 
         .btn-danger:hover:not(:disabled) {
-            background: #ff6b7a;
+            background: #c22536;
         }
 
         .btn-secondary {
@@ -1084,7 +1086,7 @@
 
         // File input change
         imageInput.addEventListener('change', (e) => {
-            processUploadedImages(e.target.files);
+            processUploadedImages(Array.from(e.target.files)); // copy: resetting value empties the live list
             e.target.value = '';
         });
 

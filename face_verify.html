@@ -215,12 +215,13 @@
 
         .btn-primary {
             background: var(--warning-yellow);
-            color: #000;
+            color: var(--on-primary, #000);
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
         }
 
         .btn-primary:hover:not(:disabled) {
             background: #ffb300;
+            color: #000;
             transform: translateY(-1px);
             box-shadow: 0 4px 16px rgba(255, 165, 2, 0.4);
         }
@@ -1124,6 +1125,9 @@
                         overlayCtx.fillStyle = color;
                         overlayCtx.translate(x, y);
                         overlayCtx.scale(-1, 1);
+                        overlayCtx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+                        overlayCtx.fillRect(-4, -15, overlayCtx.measureText(text).width + 8, 20);
+                        overlayCtx.fillStyle = color;
                         overlayCtx.fillText(text, 0, 0);
                         overlayCtx.restore();
                     }
