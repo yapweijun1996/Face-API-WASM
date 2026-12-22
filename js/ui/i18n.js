@@ -267,6 +267,11 @@ Failed to access storage: {0}|无法访问存储：{0}|Gagal mengakses storan: {
 Choose folder|选择文件夹|Pilih folder|Chọn thư mục|フォルダーを選択|폴더 선택
 Click for photos, or drop photos and folders|点击选照片，或拖入照片和文件夹|Klik untuk foto, atau lepaskan foto dan folder|Nhấn để chọn ảnh, hoặc thả ảnh và thư mục|クリックで写真を選択、写真やフォルダーのドロップも可|클릭해 사진 선택 또는 사진과 폴더 끌어놓기
 No images found|没有找到图片|Tiada imej ditemui|Không tìm thấy ảnh|画像が見つかりません|이미지를 찾을 수 없습니다
+Model|模型|Model|Mô hình|モデル|모델
+Recognition model|识别模型|Model pengecaman|Mô hình nhận diện|認識モデル|인식 모델
+Loading SFace model...|正在加载 SFace 模型...|Memuatkan model SFace...|Đang tải mô hình SFace...|SFace モデルを読み込み中...|SFace 모델 불러오는 중...
+Could not load SFace|无法加载 SFace|Tidak dapat memuatkan SFace|Không tải được SFace|SFace を読み込めません|SFace를 불러올 수 없음
+SFace is more accurate. It downloads about 24 MB the first time.|SFace 更准确。首次使用需下载约 24 MB。|SFace lebih tepat. Ia memuat turun kira-kira 24 MB pada kali pertama.|SFace chính xác hơn. Lần đầu cần tải khoảng 24 MB.|SFace の方が高精度です。初回は約 24 MB をダウンロードします。|SFace가 더 정확합니다. 처음에는 약 24MB를 다운로드합니다.
 `;
 
     const exact = new Map();

@@ -24,7 +24,7 @@ test('scoreAgainst: averages the 3 nearest, not the single best', () => {
 });
 
 test('toScore: anchors, ends and order', () => {
-    assert.deepStrictEqual([0, 0.38, 0.48, 0.9, 2].map(toScore), [100, 85, 70, 0, 0]);
+    assert.deepStrictEqual([0, 0.38, 0.48, 0.9, 2].map((d) => toScore(d)), [100, 85, 70, 0, 0]);
     assert.ok(toScore(0.2) > toScore(0.3));
 });
 
@@ -46,4 +46,10 @@ test('findOutliers: needs at least 3 references', () => {
 test('verdict: a reported look-alike (distance 0.42) is not "same" at 85', () => {
     assert.strictEqual(verdict(toScore(0.42), 85), 'unsure');
     assert.strictEqual(verdict(toScore(0.34), 85), 'same');
+});
+
+test('toScore: each model has its own scale', () => {
+    assert.strictEqual(toScore(1.03, 'sface'), 85);
+    assert.strictEqual(toScore(1.128, 'sface'), 70);
+    assert.strictEqual(toScore(1.03, 'faceapi'), 0);
 });

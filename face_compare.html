@@ -60,6 +60,8 @@
 
         .grid { display: grid; gap: 12px; margin-top: 14px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
         #refGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        #models { justify-content: flex-start; }
+        #modelHint { margin: 0 0 12px; }
         .card { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--raised); }
         .card .photo { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #000; aspect-ratio: 4 / 5; cursor: zoom-in; }
         .card img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -146,6 +148,13 @@
             <button type="button" class="folder" id="queryFolderButton" disabled>Choose folder</button>
             <input type="file" id="queryFolder" webkitdirectory multiple hidden>
 
+            <div class="group toolbar" id="models" role="group" aria-label="Recognition model">
+                <span class="label">Model</span>
+                <button type="button" data-model="faceapi" aria-pressed="true" translate="no">face-api</button>
+                <button type="button" data-model="sface" aria-pressed="false" translate="no">SFace</button>
+            </div>
+            <p class="hint" id="modelHint">SFace is more accurate. It downloads about 24 MB the first time.</p>
+
             <div class="toolbar" id="toolbar" hidden>
                 <div class="group" id="filters" role="group" aria-label="Show results">
                     <button type="button" data-filter="all" aria-pressed="true">All <span></span></button>
@@ -183,17 +192,19 @@
     <script src="./js/lib/face-api.js"></script>
     <script src="./js/core/utils.js"></script>
     <script src="./js/core/FaceCompare.js"></script>
+    <script src="./js/core/SFace.js"></script>
     <script src="./js/icons.js"></script>
     <script>
         const MAX_REFS = 100;
         const MAX_SIDE = 1024;
         const $ = (id) => document.getElementById(id);
 
-        let refs = [];      // { name, descriptor, view }
+        let refs = [];      // { name, face, view }; a face is { faceapi, crop, sface? }
         let queries = [];   // { name, faces, view }
         let ready = false;
         let filter = 'all';
         let required = 85; // match score needed for "Same person"
+        let model = 'faceapi';
         let done = 0;
         let total = 0;
         let queue = Promise.resolve();
@@ -268,15 +279,28 @@
                 view.title.textContent = 'Checking...';
                 // Detection blocks the page, so let the thumbnail paint first.
                 await new Promise((resolve) => setTimeout(resolve, 50));
-                return await faceapi.detectAllFaces(canvas).withFaceLandmarks().withFaceDescriptors();
+                const found = await faceapi.detectAllFaces(canvas).withFaceLandmarks().withFaceDescriptors();
+                const faces = found.map((f) => ({ faceapi: f.descriptor, crop: SFace.alignedCrop(canvas, f.landmarks.positions) }));
+                await embedMissing(faces);
+                return faces;
             } finally {
                 URL.revokeObjectURL(url);
             }
         }
 
+        /** SFace vectors are only computed once that model has been chosen. */
+        async function embedMissing(faces) {
+            if (model !== 'sface') return;
+            for (const face of faces) face.sface = face.sface || await SFace.embed(face.crop);
+        }
+
         function render() {
-            const descriptors = refs.map((r) => r.descriptor);
-            const outliers = new Set(FaceCompare.findOutliers(descriptors));
+            const current = model;
+            // Until every face has a vector for the chosen model, show results from face-api.
+            const all = [...refs.map((r) => r.face), ...queries.flatMap((q) => q.faces)];
+            const used = all.every((face) => face[current]) ? current : 'faceapi';
+            const descriptors = refs.map((r) => r.face[used]);
+            const outliers = new Set(FaceCompare.findOutliers(descriptors, FaceCompare.MODELS[used].outlier));
             refs.forEach((r, i) => {
                 if (outliers.has(i)) paint(r.view, 'unsure', 'Check this', `${r.name}: unlike the others`);
                 else paint(r.view, 'same', 'Used', r.name);
@@ -285,14 +309,14 @@
             const count = { same: 0, unsure: 0, different: 0, skipped: 0 };
             for (const q of queries) {
                 // With several faces in one photo, report the one closest to Person A.
-                const scored = q.faces.map((d) => FaceCompare.scoreAgainst(d, descriptors)).filter(Boolean);
+                const scored = q.faces.map((face) => FaceCompare.scoreAgainst(face[used], descriptors)).filter(Boolean);
                 if (!q.faces.length) {
                     paint(q.view, 'skipped', 'No face found', q.name);
                 } else if (!scored.length) {
                     paint(q.view, 'skipped', 'Add Person A', q.name);
                 } else {
                     const top = scored.reduce((a, b) => (a.score <= b.score ? a : b));
-                    const percent = FaceCompare.toScore(top.score);
+                    const percent = FaceCompare.toScore(top.score, used);
                     const state = FaceCompare.verdict(percent, required);
                     const label = { same: 'Same person', unsure: 'Unsure', different: 'Not Person A' }[state];
                     const many = q.faces.length > 1 ? ` · ${q.faces.length} faces` : '';
@@ -334,12 +358,12 @@
             const reason = faces.length === 0 ? 'No face' : faces.length > 1 ? '2+ faces' : refs.length >= MAX_REFS ? 'Limit 100' : null;
             if (view.removed) return;
             if (reason) paint(view, 'skipped', reason, 'Not used');
-            else refs.push({ name: view.name, descriptor: faces[0].descriptor, view });
+            else refs.push({ name: view.name, face: faces[0], view });
         }
 
         async function addQuery(file, view) {
             const faces = await readFaces(file, view);
-            if (!view.removed) queries.push({ name: view.name, faces: faces.map((f) => f.descriptor), view });
+            if (!view.removed) queries.push({ name: view.name, faces, view });
         }
 
         function showProgress() {
@@ -454,6 +478,32 @@
             press('filters', button);
             render();
         });
+        function chooseModel(name) {
+            model = name;
+            try { localStorage.setItem('faceModel', name); } catch (_) { /* private mode */ }
+            press('models', $('models').querySelector(`[data-model="${name}"]`));
+            render();
+            if (name !== 'sface') return;
+            // Same queue as the photos, so detection and embedding never overlap.
+            queue = queue.then(async () => {
+                try {
+                    setStatus('Loading SFace model...');
+                    await SFace.load();
+                    await embedMissing([...refs.map((r) => r.face), ...queries.flatMap((q) => q.faces)]);
+                    setStatus('Ready');
+                } catch (error) {
+                    console.error(error);
+                    model = 'faceapi';
+                    press('models', $('models').querySelector('[data-model="faceapi"]'));
+                    setStatus('Could not load SFace');
+                }
+                render();
+            });
+        }
+        $('models').addEventListener('click', (e) => {
+            const button = e.target.closest('button');
+            if (button) chooseModel(button.dataset.model);
+        });
         $('strictness').addEventListener('click', (e) => {
             const button = e.target.closest('button');
             if (!button) return;
@@ -484,6 +534,9 @@
                 ready = true;
                 setStatus('Ready');
                 render();
+                let saved = null;
+                try { saved = localStorage.getItem('faceModel'); } catch (_) { /* private mode */ }
+                if (saved === 'sface') chooseModel('sface');
             } catch (error) {
                 console.error(error);
                 setStatus(`Could not load models: ${error.message}`);

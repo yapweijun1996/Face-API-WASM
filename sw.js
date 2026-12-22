@@ -18,7 +18,7 @@
  * clients.claim() takes control. Pages are reloaded by the browser on next nav.
  */
 
-const VERSION = 'faceapi-v4';
+const VERSION = 'faceapi-v5';
 const APP_CACHE = `app-${VERSION}`;
 const STATIC_CACHE = `static-${VERSION}`;
 
@@ -50,6 +50,7 @@ const APP_SHELL = [
     './js/core/FaceStorage.js',
     './js/core/FaceMatcher.js',
     './js/core/FaceCompare.js',
+    './js/core/SFace.js',
     './js/core/FaceRegistrationManager.js'
 ];
 
