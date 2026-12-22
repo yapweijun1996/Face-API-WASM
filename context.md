@@ -94,4 +94,14 @@ Stand-alone test pages, one per feature, listed in its `index.html`. Test 26 (`f
 faces with OpenCV.js alone: YuNet detects, `dnn` runs the int8 SFace model, `js/core/SFace.js` supplies the
 alignment maths. Keep images at 1024 px or less, or YuNet runs out of memory in this build.
 On the 64 synthetic photos with one front reference per person: same person 51/52 "same", 1 "not sure";
-strangers 0/156 "same", 28 "not sure". Not tried on real photos or phones.
+strangers 0/156 "same", 28 "not sure".
+
+Progress (2026-12-22): test 26 can also compare the reference photo live with the webcam and shows each
+step (5 points, 112 px crop, 128 numbers, distance), with a mirror toggle and camera choice. Checked in desktop Chrome with a fake camera only.
+Still unverified:
+- Real phones, touch, Safari and Firefox.
+- Switching between real cameras (front/back); only fake devices were used.
+- Real camera photos and a real webcam; all accuracy figures are from synthetic faces.
+- Blur and darkness thresholds on real webcams (other face pages; test 26 has no such warning).
+- PWA update and offline.
+- No anti-spoofing: a photo of a photo passes.

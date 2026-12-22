@@ -11,9 +11,64 @@
 <main>
     <a class="back" href="./index.html">&larr; All tests</a>
     <h1>Face match</h1>
-    <p>Are two photos the same person? YuNet finds each face and SFace compares them, both run by OpenCV.js. Runs on this device; nothing is uploaded.</p>
+    <p>Is it the same person? Compare a reference photo with another photo or with your camera, and see each step. YuNet finds the face and SFace compares, both run by OpenCV.js. Runs on this device; nothing is uploaded.</p>
     <div id="app"></div>
-    <p class="limits"><strong>Limits:</strong> A test page, not an identity check: a photo of a photo passes. Only the largest face in each image is used. The 1.03 line was checked on synthetic photos only. SFace downloads 9.9 MB on first use.</p>
+
+    <div id="live" class="live" hidden>
+        <div class="bar">
+            <button type="button" id="start" disabled>Start camera</button>
+            <button type="button" id="stop" disabled>Stop camera</button>
+        </div>
+        <div class="bar">
+            <select id="camera" aria-label="Camera"><option value="user">Front camera</option><option value="environment">Back camera</option></select>
+            <label class="check"><input type="checkbox" id="mirror" checked> Mirror</label>
+        </div>
+        <div class="reading">
+            <strong id="verdict" aria-live="polite">Choose a reference photo first.</strong>
+            <span id="distance"></span>
+            <span id="note" role="status"></span>
+        </div>
+    </div>
+
+    <div id="steps" hidden>
+        <h2>1. Find the face and 5 points</h2>
+        <p>YuNet draws a box around the largest face and marks 5 points: 1 right eye, 2 left eye, 3 nose tip, 4 right and 5 left corner of the mouth. Right and left are the person's own: 1 and 4 are on the left of a photo, and on the right in a mirrored camera view. Mirroring changes only what you see, not what is compared.</p>
+        <div class="pair faces">
+            <figure><figcaption>Reference</figcaption><canvas id="face0"></canvas></figure>
+            <figure><figcaption class="second">Second photo</figcaption><canvas id="face1"></canvas></figure>
+        </div>
+
+        <h2>2. Straighten and crop to 112 &times; 112</h2>
+        <p>The picture is turned, resized and moved so the 5 points land in the same places every time. SFace only ever sees this small square.</p>
+        <div class="pair">
+            <figure><figcaption>Reference</figcaption><canvas id="crop0" class="crop"></canvas></figure>
+            <figure><figcaption class="second">Second photo</figcaption><canvas id="crop1" class="crop"></canvas></figure>
+        </div>
+
+        <h2>3. Turn each face into 128 numbers</h2>
+        <p>Each square is one number: red is above zero, blue below, white near zero. No single number means "nose" or "eyes"; only the whole list describes the face.</p>
+        <div class="pair">
+            <figure><figcaption>Reference</figcaption><canvas id="grid0" class="grid128" role="img" aria-label="128 numbers of the reference face"></canvas><p id="values0" class="values"></p><details><summary>All 128</summary><p id="all0" class="values"></p></details></figure>
+            <figure><figcaption class="second">Second photo</figcaption><canvas id="grid1" class="grid128" role="img" aria-label="128 numbers of the other face"></canvas><p id="values1" class="values"></p><details><summary>All 128</summary><p id="all1" class="values"></p></details></figure>
+        </div>
+
+        <h2>4. One distance, then a verdict</h2>
+        <p id="waiting">This needs a face on both sides.</p>
+        <figure id="compare" class="compare">
+            <p>Take the gap between the two numbers in each position and square it. Darker squares are bigger gaps.</p>
+            <canvas id="gaps" class="grid128" role="img" aria-label="128 squared gaps"></canvas>
+            <p>Add all 128 squared gaps:</p>
+            <p id="sum" class="values"></p>
+            <p>The square root of that total is the distance:</p>
+            <p id="root" class="values"></p>
+            <div id="scale" class="scale"><span id="marker"></span></div>
+            <div class="ends"><span>0 identical</span><span>2 opposite</span></div>
+            <p>Green: same, up to 1.03. Yellow: not sure, up to 1.128. Red: different. The distance is not a percentage or a probability.</p>
+            <strong id="verdict4"></strong>
+        </figure>
+    </div>
+
+    <p class="limits"><strong>Limits:</strong> A test page, not an identity check: a photo of a photo passes, also on camera. Only the largest face in each image is used. The 1.03 line was checked on synthetic photos only. SFace downloads 9.9 MB on first use.</p>
 </main>
 <script src="./js/common.js"></script>
 <script src="../../js/core/SFace.js"></script>

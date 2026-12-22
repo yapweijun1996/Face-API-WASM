@@ -279,7 +279,7 @@ function lab(config) {
             if (result.details && result.details.length) {
                 reading.append(el('ul', {}, ...result.details.map((text) => el('li', {}, text))));
             }
-            reading.hidden = false;
+            reading.hidden = !result.summary;
             views.className = result.views.length === 1 ? 'views one' : 'views';
             views.replaceChildren(...result.views.map((v) => {
                 if (v.onBox || v.onPaint || v.onTap) addPointer(v.canvas, v);
