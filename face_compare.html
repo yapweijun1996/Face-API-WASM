@@ -61,6 +61,7 @@
         .grid { display: grid; gap: 12px; margin-top: 14px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
         #refGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
         #models { justify-content: flex-start; }
+        .card .warn { display: block; margin-top: 4px; color: var(--text); font-size: 12px; font-weight: 600; border-left: 3px solid var(--unsure); padding-left: 6px; }
         #modelHint { margin: 0 0 12px; }
         .card { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--raised); }
         .card .photo { display: block; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #000; aspect-ratio: 4 / 5; cursor: zoom-in; }
@@ -197,8 +198,8 @@
 
             <div class="group toolbar" id="models" role="group" aria-label="Recognition model">
                 <span class="label">Model</span>
-                <button type="button" data-model="faceapi" aria-pressed="true" translate="no">face-api</button>
-                <button type="button" data-model="sface" aria-pressed="false" translate="no">SFace</button>
+                <button type="button" data-model="faceapi" aria-pressed="false" translate="no">face-api</button>
+                <button type="button" data-model="sface" aria-pressed="true" translate="no">SFace</button>
             </div>
             <p class="hint" id="modelHint">SFace is more accurate. It downloads about 24 MB the first time.</p>
 
@@ -241,6 +242,7 @@
     <script src="./js/core/FaceCompare.js"></script>
     <script src="./js/core/Download.js"></script>
     <script src="./js/core/SFace.js"></script>
+    <script src="./js/core/Quality.js"></script>
     <script src="./js/icons.js"></script>
     <script>
         const MAX_REFS = 100;
@@ -311,11 +313,11 @@
             card.className = 'card';
             card.innerHTML = '<button type="button" class="photo"><img alt=""></button>' +
                 '<button type="button" class="remove">&times;</button>' +
-                '<div class="info"><strong>Waiting...</strong><div class="meter" hidden><i></i><u></u></div><span></span></div>';
+                '<div class="info"><strong>Waiting...</strong><div class="meter" hidden><i></i><u></u></div><span></span><small class="warn" hidden></small></div>';
             const view = {
                 card, name, removed: false,
                 img: card.querySelector('img'), title: card.querySelector('strong'),
-                meter: card.querySelector('.meter'), detail: card.querySelector('.info span')
+                meter: card.querySelector('.meter'), detail: card.querySelector('.info span'), warn: card.querySelector('.warn')
             };
             view.img.alt = name;
             view.detail.textContent = name;
@@ -374,6 +376,10 @@
                 await new Promise((resolve) => setTimeout(resolve, 50));
                 const found = await faceapi.detectAllFaces(canvas).withFaceLandmarks().withFaceDescriptors();
                 const faces = found.map((f) => ({ faceapi: f.descriptor, crop: SFace.alignedCrop(canvas, f.landmarks.positions) }));
+                // Warn only when every face in the photo has a problem.
+                const problems = faces.map((f) => Quality.warning(Quality.measure(f.crop.getContext('2d').getImageData(0, 0, 112, 112))));
+                view.warn.textContent = problems.every(Boolean) ? problems[0] || '' : '';
+                view.warn.hidden = !view.warn.textContent;
                 await embedMissing(faces);
                 return faces;
             } finally {
@@ -576,7 +582,6 @@
         });
         function chooseModel(name) {
             model = name;
-            try { localStorage.setItem('faceModel', name); } catch (_) { /* private mode */ }
             press('models', $('models').querySelector(`[data-model="${name}"]`));
             render();
             if (name !== 'sface') return;
@@ -600,7 +605,10 @@
         }
         $('models').addEventListener('click', (e) => {
             const button = e.target.closest('button');
-            if (button) chooseModel(button.dataset.model);
+            if (!button) return;
+            // Only a choice the person made is remembered, not the default.
+            try { localStorage.setItem('faceModel', button.dataset.model); } catch (_) { /* private mode */ }
+            chooseModel(button.dataset.model);
         });
         $('strictness').addEventListener('click', (e) => {
             const button = e.target.closest('button');
@@ -654,7 +662,8 @@
                 render();
                 let saved = null;
                 try { saved = localStorage.getItem('faceModel'); } catch (_) { /* private mode */ }
-                if (saved === 'sface') chooseModel('sface');
+                if (saved === 'faceapi') press('models', $('models').querySelector('[data-model="faceapi"]'));
+                else chooseModel('sface');
             } catch (error) {
                 console.error(error);
                 loading.base = false;

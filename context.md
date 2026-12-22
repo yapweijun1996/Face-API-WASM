@@ -1,7 +1,7 @@
 # Context
 
 Read this first. It holds what you cannot quickly learn from the code; follow the pointers for the rest.
-Last checked: 2026-12-22 (app 1.4.0).
+Last checked: 2026-12-22 (app 1.5.0).
 
 ## What this is
 
@@ -13,7 +13,7 @@ https://yapweijun1996.github.io/Face-API-WASM/ — **a push to `main` is a relea
 
 | Where | What |
 |---|---|
-| `face_compare.html` | Photo Compare: Person A (1-100 photos) vs unknown photos. Newest page; only one with SFace |
+| `face_compare.html` | Photo Compare: Person A (1-100 photos) vs unknown photos. Newest page; only one with SFace (its default since 2026-12-22; a saved choice wins) |
 | `face_register.html`, `face_verify*.html` | Registration and live / image / ad-hoc verification |
 | `js/core/` | Logic with unit tests (`*.test.js` beside it) |
 | `js/ui/` | `shell.js` (header, theme, PWA update), `i18n.js` (6 languages) |
@@ -49,10 +49,28 @@ Liveness is the VLM path in `examples/TMS/` only.
 
 - **Backend is WebGL, not WASM**, despite the repo name: the bundled `face-api.js` has no `faceapi.tf.wasm`, so pages fall back.
 - **Scores are not probabilities.** Photo Compare rescales distance to 0-100 per model (`js/core/FaceCompare.js`, `MODELS`).
-- **The 85% line is weakly supported:** set and tested on 40 synthetic photos of 4 invented people. Re-test on consented real photos before relying on it.
+- **The 85% line is weakly supported:** see Model test below.
 - `faceapi.env.monkeyPatch()` also replaces canvas creation. To change `fetch` only, set `faceapi.env.getEnv().fetch`.
 - `js/core/Download.js` hard-codes model file sizes for progress; its test fails when a model changes.
 - Pages cannot send COOP/COEP headers, so ONNX Runtime runs single-threaded.
+
+## Model test (2026-12-22)
+
+4 invented people, AI-generated photos, 3 originals enrolled each, 85% line, app 1.4.0, in Chrome.
+
+| Photos tested | face-api: same / strangers accepted | SFace: same / strangers accepted |
+|---|---|---|
+| 28 other angles, incl. profiles | 23/28, 0/84 | 27/28, 0/84 |
+| 24 new scenes (selfie, street, night, glasses, laugh, older) | 23/24, 0/72 | 24/24, 0/72 |
+
+- Misses are mostly 90-degree profiles.
+- Optimistic: the 24 new ones are near-frontal edits of an enrolled photo, and the 85% line was set on the 40 originals.
+- Highest stranger score with SFace was 84, one point under the line. Do not lower it on this evidence.
+- No real photos tested. Re-test with consented ones before relying on any number here.
+- Photos live outside the repo, on the owner's Mac VM: `~/face-testset-extra/`.
+
+Blur and darkness warnings (`js/core/Quality.js`) were set on the same photos: no untouched photo was flagged,
+mild blur passes, and no real camera photo was tried.
 
 ## Models and licences
 

@@ -8,7 +8,7 @@ A high-performance, browser-based face recognition system built with [face-api.j
 
 ## Features
 
-- **Photo Compare**: 1-100 photos of one person, then check other photos one by one. Choose face-api (default) or SFace (about 24 MB extra, downloaded on first use).
+- **Photo Compare**: 1-100 photos of one person, then check other photos one by one. Uses SFace by default (about 24 MB extra, downloaded on first use); face-api can be selected.
 - **App shell**: English, 中文, Bahasa Melayu, Tiếng Việt, 日本語, 한국어; light/dark; installable PWA.
 - **Face Registration**: Captures 20 diverse face samples with quality + consistency checks. Saves to IndexedDB with optional JSON export.
 - **Face Verification**: Real-time 1:N identity matching against registered users.

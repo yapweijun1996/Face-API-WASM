@@ -272,6 +272,9 @@ Recognition model|识别模型|Model pengecaman|Mô hình nhận diện|認識�
 The first time can take a while. Please wait.|首次加载可能需要一些时间，请稍候。|Kali pertama mungkin mengambil sedikit masa. Sila tunggu.|Lần đầu có thể mất một lúc. Vui lòng chờ.|初回は時間がかかることがあります。お待ちください。|처음에는 시간이 걸릴 수 있습니다. 잠시 기다려 주세요.
 The first time downloads about 24 MB. Please wait.|首次使用需下载约 24 MB，请稍候。|Kali pertama memuat turun kira-kira 24 MB. Sila tunggu.|Lần đầu cần tải khoảng 24 MB. Vui lòng chờ.|初回は約 24 MB をダウンロードします。お待ちください。|처음에는 약 24MB를 다운로드합니다. 잠시 기다려 주세요.
 Download stopped. Reload to try again.|下载中断，请刷新页面重试。|Muat turun terhenti. Muat semula halaman.|Tải xuống bị dừng. Hãy tải lại trang.|ダウンロードが停止しました。再読み込みしてください。|다운로드가 중단되었습니다. 새로고침하세요.
+Blurry photo|照片模糊|Foto kabur|Ảnh bị mờ|ぼやけた写真|흐린 사진
+Too dark|光线太暗|Terlalu gelap|Quá tối|暗すぎます|너무 어두움
+Blurry and too dark|模糊且太暗|Kabur dan terlalu gelap|Mờ và quá tối|ぼやけていて暗すぎます|흐리고 너무 어두움
 Preparing model...|正在准备模型...|Menyediakan model...|Đang chuẩn bị mô hình...|モデルを準備中...|모델 준비 중...
 Loading SFace model...|正在加载 SFace 模型...|Memuatkan model SFace...|Đang tải mô hình SFace...|SFace モデルを読み込み中...|SFace 모델 불러오는 중...
 Could not load SFace|无法加载 SFace|Tidak dapat memuatkan SFace|Không tải được SFace|SFace を読み込めません|SFace를 불러올 수 없음
