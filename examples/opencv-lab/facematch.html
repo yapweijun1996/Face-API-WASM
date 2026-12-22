@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Face match</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+<main>
+    <a class="back" href="./index.html">&larr; All tests</a>
+    <h1>Face match</h1>
+    <p>Are two photos the same person? YuNet finds each face and SFace compares them, both run by OpenCV.js. Runs on this device; nothing is uploaded.</p>
+    <div id="app"></div>
+    <p class="limits"><strong>Limits:</strong> A test page, not an identity check: a photo of a photo passes. Only the largest face in each image is used. The 1.03 line was checked on synthetic photos only. SFace downloads 9.9 MB on first use.</p>
+</main>
+<script src="./js/common.js"></script>
+<script src="../../js/core/SFace.js"></script>
+<script src="./js/facematch.js"></script>
+</body>
+</html>
