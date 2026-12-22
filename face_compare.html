@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Photo Compare - Face Recognition</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="theme-color" content="#00d084" />
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 24px 16px; background: #0a0a0a; color: #f0f0f0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+        main { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+        h1 { margin: 0; font-size: 1.5rem; text-align: center; color: #00d084; }
+        h2 { margin: 0 0 12px; font-size: 1rem; }
+        a { color: #a0a0a0; text-align: center; }
+        section { background: #1a1a1a; border: 1px solid #333; border-radius: 12px; padding: 16px; }
+        .drop { display: block; border: 2px dashed #444; border-radius: 12px; padding: 24px; text-align: center; cursor: pointer; color: #a0a0a0; }
+        .drop.over, .drop:hover, .drop:focus-within { border-color: #00d084; }
+        .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+        .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+        .muted { color: #a0a0a0; font-size: 13px; }
+        .warn { color: #ffa502; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+        .card { border: 2px solid #333; border-radius: 10px; overflow: hidden; background: #0f0f0f; font-size: 12px; overflow-wrap: anywhere; }
+        .card img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: #000; }
+        .card div { padding: 4px 8px; }
+        .card strong { display: block; font-size: 14px; }
+        .refs .grid { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); max-height: 260px; overflow-y: auto; }
+        .same { border-color: #00d084; } .same strong { color: #00d084; }
+        .unsure, .skipped { border-color: #ffa502; } .unsure strong, .skipped strong { color: #ffa502; }
+        .different { border-color: #ff4757; } .different strong { color: #ff4757; }
+        button { background: #252525; color: #f0f0f0; border: 1px solid #555; border-radius: 8px; padding: 10px 18px; cursor: pointer; }
+        input[type=range] { width: 200px; vertical-align: middle; }
+    </style>
+</head>
+
+<body>
+    <main>
+        <h1>Photo Compare</h1>
+        <div id="status" class="muted" role="status">Loading models...</div>
+
+        <section class="refs">
+            <div class="row">
+                <h2>1. Person A (1 to 100 photos of the same person)</h2>
+                <span class="muted" id="refCount">0 / 100</span>
+            </div>
+            <label class="drop" id="refDrop">Click or drop reference photos
+                <input type="file" id="refInput" accept="image/*" multiple disabled>
+            </label>
+            <div class="grid" id="refGrid"></div>
+        </section>
+
+        <section>
+            <h2>2. Unknown photos (checked one by one)</h2>
+            <label class="drop" id="queryDrop">Click or drop photos to check
+                <input type="file" id="queryInput" accept="image/*" multiple disabled>
+            </label>
+            <div class="row" style="margin-top:12px">
+                <label class="muted">Threshold <input type="range" id="threshold" min="0.35" max="0.65" step="0.01" value="0.5">
+                    <output id="thresholdValue">0.50</output> (lower = stricter)</label>
+                <button type="button" id="clearBtn">Clear all</button>
+            </div>
+            <p class="muted" id="summary"></p>
+            <div class="grid" id="queryGrid"></div>
+        </section>
+
+        <p class="muted">Photos stay in this browser. Nothing is uploaded or saved. Distance is not a probability:
+            check "unsure" results yourself, and do not use this page alone to make decisions about a person.</p>
+        <a href="home.html">Back to Home</a>
+    </main>
+
+    <script src="./js/lib/face-api.js"></script>
+    <script src="./js/core/utils.js"></script>
+    <script src="./js/core/FaceCompare.js"></script>
+    <script src="./js/icons.js"></script>
+    <script>
+        const MAX_REFS = 100;
+        const MAX_SIDE = 1024;
+        const $ = (id) => document.getElementById(id);
+
+        let refs = [];      // { name, descriptor, card }
+        let queries = [];   // { name, descriptor, faces, card }
+        let generation = 0; // bumped by "Clear all" so queued work is dropped
+        let pending = 0;
+        let queue = Promise.resolve();
+
+        const threshold = () => Number($('threshold').value);
+        const setStatus = (text) => { $('status').textContent = text; };
+
+        function makeCard(grid, name) {
+            const card = document.createElement('div');
+            card.className = 'card';
+            const img = document.createElement('img');
+            img.alt = name;
+            const info = document.createElement('div');
+            const title = document.createElement('strong');
+            const detail = document.createElement('span');
+            title.textContent = 'Waiting...';
+            detail.textContent = name;
+            info.append(title, detail);
+            card.append(img, info);
+            grid.appendChild(card);
+            return { card, img, title, detail };
+        }
+
+        function paint(view, state, title, detail) {
+            view.card.className = `card ${state}`;
+            view.title.textContent = title;
+            view.detail.textContent = detail;
+        }
+
+        /** Decode, downscale and detect every face in one file. */
+        async function readFaces(file, view) {
+            const url = URL.createObjectURL(file);
+            try {
+                const img = new Image();
+                img.src = url;
+                await img.decode();
+                const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(img.naturalWidth * scale);
+                canvas.height = Math.round(img.naturalHeight * scale);
+                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                const faces = await faceapi.detectAllFaces(canvas).withFaceLandmarks().withFaceDescriptors();
+                const thumb = document.createElement('canvas');
+                const t = Math.min(1, 240 / Math.max(canvas.width, canvas.height));
+                thumb.width = Math.round(canvas.width * t);
+                thumb.height = Math.round(canvas.height * t);
+                thumb.getContext('2d').drawImage(canvas, 0, 0, thumb.width, thumb.height);
+                view.img.src = thumb.toDataURL('image/jpeg', 0.8);
+                return faces;
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }
+
+        function renderRefs() {
+            const outliers = new Set(FaceCompare.findOutliers(refs.map((r) => r.descriptor)));
+            refs.forEach((r, i) => {
+                if (outliers.has(i)) paint(r.view, 'unsure', 'Check this', `${r.name}: unlike the others`);
+                else paint(r.view, 'same', 'Used', r.name);
+            });
+            $('refCount').textContent = `${refs.length} / ${MAX_REFS}`;
+        }
+
+        function renderQueries() {
+            const descriptors = refs.map((r) => r.descriptor);
+            const count = { same: 0, unsure: 0, different: 0 };
+            for (const q of queries) {
+                if (!q.faces.length) {
+                    paint(q.view, 'skipped', 'No face found', q.name);
+                    continue;
+                }
+                // With several faces in one photo, report the one closest to Person A.
+                const scored = q.faces.map((d) => FaceCompare.scoreAgainst(d, descriptors)).filter(Boolean);
+                if (!scored.length) {
+                    paint(q.view, '', 'Add Person A photos', q.name);
+                    continue;
+                }
+                const top = scored.reduce((a, b) => (a.score <= b.score ? a : b));
+                const state = FaceCompare.verdict(top.score, threshold());
+                count[state]++;
+                const label = { same: 'Same person', unsure: 'Unsure', different: 'Not Person A' }[state];
+                const many = q.faces.length > 1 ? ` · ${q.faces.length} faces` : '';
+                paint(q.view, state, label, `distance ${top.score.toFixed(2)}${many} · ${q.name}`);
+            }
+            $('summary').textContent = queries.length
+                ? `Same: ${count.same} · Unsure: ${count.unsure} · Not A: ${count.different} · Checked: ${queries.length}`
+                : '';
+        }
+
+        async function addRef(file, view) {
+            const faces = await readFaces(file, view);
+            const reason = faces.length === 0 ? 'No face found' : faces.length > 1 ? 'More than one face' : null;
+            if (reason) return paint(view, 'skipped', reason, `${file.name}: not used`);
+            if (refs.length >= MAX_REFS) return paint(view, 'skipped', 'Limit reached', `${file.name}: not used`);
+            refs.push({ name: file.name, descriptor: faces[0].descriptor, view });
+            renderRefs();
+            renderQueries();
+        }
+
+        async function addQuery(file, view) {
+            const faces = await readFaces(file, view);
+            queries.push({ name: file.name, faces: faces.map((f) => f.descriptor), view });
+            renderQueries();
+        }
+
+        /** Files are processed strictly one at a time, in the order they were added. */
+        function enqueue(files, grid, handler) {
+            for (const file of files) {
+                if (!file.type.startsWith('image/')) continue;
+                const view = makeCard(grid, file.name);
+                const mine = generation;
+                pending++;
+                queue = queue.then(async () => {
+                    if (mine !== generation) return;
+                    setStatus(`Checking ${file.name} (${pending} left)...`);
+                    try {
+                        await handler(file, view);
+                    } catch (error) {
+                        console.error(error);
+                        paint(view, 'skipped', 'Could not read', file.name);
+                    }
+                    pending--;
+                    if (pending <= 0) setStatus('Ready.');
+                });
+            }
+        }
+
+        function wire(dropId, inputId, gridId, handler) {
+            const drop = $(dropId);
+            const input = $(inputId);
+            input.addEventListener('change', () => {
+                enqueue([...input.files], $(gridId), handler);
+                input.value = '';
+            });
+            drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+            drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+            drop.addEventListener('drop', (e) => {
+                e.preventDefault();
+                drop.classList.remove('over');
+                if (!input.disabled) enqueue([...e.dataTransfer.files], $(gridId), handler);
+            });
+        }
+
+        wire('refDrop', 'refInput', 'refGrid', addRef);
+        wire('queryDrop', 'queryInput', 'queryGrid', addQuery);
+
+        $('threshold').addEventListener('input', () => {
+            $('thresholdValue').textContent = threshold().toFixed(2);
+            renderQueries();
+        });
+
+        $('clearBtn').addEventListener('click', () => {
+            generation++;
+            pending = 0;
+            refs = [];
+            queries = [];
+            $('refGrid').replaceChildren();
+            $('queryGrid').replaceChildren();
+            renderRefs();
+            renderQueries();
+            setStatus('Ready.');
+        });
+
+        (async () => {
+            try {
+                // Same fallback as the other pages: this face-api bundle may not ship the WASM backend.
+                if (faceapi.tf.wasm?.setWasmPaths) {
+                    faceapi.tf.wasm.setWasmPaths('./js/lib/');
+                    await faceapi.tf.setBackend('wasm');
+                } else {
+                    await faceapi.tf.setBackend('webgl');
+                }
+                await faceapi.tf.ready();
+                await faceapi.nets.ssdMobilenetv1.loadFromUri('./models');
+                await faceapi.nets.faceLandmark68Net.loadFromUri('./models');
+                await faceapi.nets.faceRecognitionNet.loadFromUri('./models');
+                $('refInput').disabled = false;
+                $('queryInput').disabled = false;
+                setStatus('Ready.');
+            } catch (error) {
+                console.error(error);
+                setStatus(`Could not load models: ${error.message}`);
+            }
+        })();
+    </script>
+</body>
+
+</html>
