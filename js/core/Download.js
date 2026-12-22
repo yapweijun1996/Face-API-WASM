@@ -37,10 +37,34 @@
         return data;
     }
 
+    /**
+     * Fetch a whole file. Gives up with a TimeoutError when nothing has arrived for
+     * api.idleMs, so a stalled connection cannot keep the page waiting for ever.
+     * A slow download that keeps moving is never cut off.
+     */
+    async function get(url, onBytes, { init, fetchFn = root.fetch } = {}) {
+        const controller = new AbortController();
+        let timer;
+        const wait = () => {
+            clearTimeout(timer);
+            timer = setTimeout(() => controller.abort(new DOMException('Download stopped', 'TimeoutError')), api.idleMs);
+        };
+        wait();
+        try {
+            const response = await fetchFn(url, { ...init, signal: controller.signal });
+            return await read(response, (bytes) => {
+                wait();
+                onBytes(bytes);
+            });
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     /** Whole percent, held at 100 even if a file turns out larger than listed. */
     const percent = (received, total) => Math.min(100, Math.floor((received / total) * 100));
 
-    const api = { SIZES, sizeOf, read, percent };
+    const api = { SIZES, sizeOf, read, get, percent, idleMs: 60000 };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.Download = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

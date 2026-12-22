@@ -87,9 +87,12 @@
         }
         @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
-        #loader { position: sticky; z-index: 10; top: calc(8px + env(safe-area-inset-top)); width: min(440px, calc(100% - 24px)); margin: 0 auto; }
+        /* Covers the whole page while a model loads; the page behind is also made inert. */
+        #loader { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 12px; background: rgba(0, 0, 0, .6); overscroll-behavior: contain; touch-action: none; }
+        #loader[hidden] { display: none; }
+        html:has(#loader:not([hidden])) { overflow: hidden; }
         .loader-box {
-            position: relative; display: flex; align-items: center; gap: 14px; overflow: hidden; padding: 14px 16px 18px; margin: 8px 0 12px;
+            position: relative; display: flex; align-items: center; gap: 14px; overflow: hidden; padding: 18px 18px 22px; width: min(440px, 100%);
             background: var(--panel); border: 1px solid var(--accent); border-radius: 14px; box-shadow: 0 8px 30px rgba(0, 0, 0, .35);
         }
         .loader-box i {
@@ -267,7 +270,12 @@
 
         function updateLoader() {
             const box = $('loader').firstElementChild;
-            box.hidden = !loading.base && !loading.sface;
+            const busy = loading.base || loading.sface;
+            $('loader').hidden = !busy;
+            // inert also keeps the keyboard and screen readers off the covered page.
+            for (const element of document.body.children) {
+                if (element.id !== 'loader') element.inert = busy;
+            }
             const percent = downloaded[loading.sface ? 'sface' : 'base'];
             box.classList.toggle('known', percent !== null);
             box.style.setProperty('--done', (percent || 0) / 100);
@@ -281,6 +289,9 @@
             $('loaderTitle').textContent = title;
             $('loaderText').textContent = text;
         }
+
+        // A file dropped on the cover must not make the browser open it.
+        for (const type of ['dragover', 'drop']) $('loader').addEventListener(type, (e) => e.preventDefault());
 
         /** SFace.load(), with the loader on screen until the first load ends. */
         function loadSFace() {
@@ -606,6 +617,7 @@
         });
 
         (async () => {
+            updateLoader();
             try {
                 // Same fallback as the other pages: this face-api bundle may not ship the WASM backend.
                 if (faceapi.tf.wasm?.setWasmPaths) {
@@ -620,14 +632,17 @@
                 const total = Download.sizeOf(Object.keys(Download.SIZES).filter((p) => /^models\/[^/]+\.bin$/.test(p)));
                 let received = 0;
                 window.fetch = async (input, init) => {
-                    const response = await plainFetch(input, init);
-                    if (!String(input.url || input).endsWith('.bin') || !response.ok) return response;
-                    const data = await Download.read(response, (bytes) => {
+                    const url = String(input.url || input);
+                    const weights = url.endsWith('.bin');
+                    const data = await Download.get(input, (bytes) => {
+                        if (!weights) return;
                         received += bytes;
                         progressed('base', Download.percent(received, total));
-                    });
-                    return new Response(data, { headers: { 'Content-Type': 'application/octet-stream' } });
+                    }, { init, fetchFn: plainFetch });
+                    return new Response(data, { headers: { 'Content-Type': url.endsWith('.json') ? 'application/json' : 'application/octet-stream' } });
                 };
+                // face-api kept its own reference to fetch; send its file list through the same check.
+                faceapi.env.getEnv().fetch = (input, init) => window.fetch(input, init);
                 await faceapi.nets.ssdMobilenetv1.loadFromUri('./models');
                 await faceapi.nets.faceLandmark68Net.loadFromUri('./models');
                 await faceapi.nets.faceRecognitionNet.loadFromUri('./models');
@@ -644,7 +659,7 @@
                 console.error(error);
                 loading.base = false;
                 updateLoader();
-                setStatus(`Could not load models: ${error.message}`);
+                setStatus(error.name === 'TimeoutError' ? 'Download stopped. Reload to try again.' : `Could not load models: ${error.message}`);
             }
         })();
     </script>

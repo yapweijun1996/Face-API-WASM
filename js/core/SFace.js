@@ -63,8 +63,19 @@
         return new Promise((resolve, reject) => {
             const script = document.createElement('script');
             script.src = src;
-            script.onload = resolve;
-            script.onerror = () => reject(new Error(`Could not load ${src}`));
+            const fail = () => {
+                script.remove();
+                reject(new Error(`Could not load ${src}`));
+            };
+            const timer = setTimeout(fail, root.Download.idleMs);
+            script.onload = () => {
+                clearTimeout(timer);
+                resolve();
+            };
+            script.onerror = () => {
+                clearTimeout(timer);
+                fail();
+            };
             document.head.appendChild(script);
         });
     }
@@ -79,7 +90,7 @@
             const files = ['models/sface/face_recognition_sface_int8.onnx', 'js/lib/ort/ort-wasm-simd-threaded.wasm'];
             const total = root.Download.sizeOf(files);
             let received = 0;
-            const [model, wasm] = await Promise.all(files.map(async (file) => root.Download.read(await fetch(`./${file}`), (bytes) => {
+            const [model, wasm] = await Promise.all(files.map(async (file) => root.Download.get(`./${file}`, (bytes) => {
                 received += bytes;
                 onProgress(root.Download.percent(received, total));
             })));
