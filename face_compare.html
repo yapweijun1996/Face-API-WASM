@@ -73,6 +73,41 @@
             border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
+        /* The face being read: spinner and moving bar over its photo. Transform animations keep
+           running while detection blocks the main thread. */
+        .card[aria-busy="true"] .photo { position: relative; overflow: hidden; }
+        .card[aria-busy="true"] .photo::before {
+            content: ''; position: absolute; z-index: 1; left: 0; bottom: 0; width: 40%; height: 5px;
+            background: var(--accent); animation: slide 1.2s linear infinite; will-change: transform;
+        }
+        .card[aria-busy="true"] .photo::after {
+            content: ''; position: absolute; z-index: 1; top: calc(50% - 22px); left: calc(50% - 22px); width: 44px; height: 44px;
+            border: 5px solid #fff; border-top-color: var(--accent); border-radius: 50%; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .4);
+            animation: spin .8s linear infinite; will-change: transform;
+        }
+        @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+        #loader { position: sticky; z-index: 10; top: calc(8px + env(safe-area-inset-top)); width: min(440px, calc(100% - 24px)); margin: 0 auto; }
+        .loader-box {
+            position: relative; display: flex; align-items: center; gap: 14px; overflow: hidden; padding: 14px 16px 18px; margin: 8px 0 12px;
+            background: var(--panel); border: 1px solid var(--accent); border-radius: 14px; box-shadow: 0 8px 30px rgba(0, 0, 0, .35);
+        }
+        .loader-box i {
+            flex: none; width: 32px; height: 32px; border: 4px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
+            animation: spin .8s linear infinite; will-change: transform;
+        }
+        .loader-box strong { display: block; }
+        #loaderPercent { margin-left: auto; font-size: 20px; font-variant-numeric: tabular-nums; }
+        #loaderPercent:empty { display: none; }
+        /* Once bytes are arriving, the bar shows how many instead of sliding. */
+        .loader-box.known u { width: 100%; animation: none; transform: scaleX(var(--done)); transform-origin: left; }
+        .loader-box span { display: block; color: var(--muted); font-size: 13px; }
+        .loader-box u { position: absolute; left: 0; bottom: 0; width: 40%; height: 4px; background: var(--accent); animation: slide 1.2s linear infinite; will-change: transform; }
+        @media (prefers-reduced-motion: reduce) {
+            .loader-box i, .card .photo::after { animation: none !important; }
+            .loader-box:not(.known) u, .card .photo::before { display: none; }
+            #progress { transition: none; }
+        }
         .card .remove {
             position: absolute; top: 0; right: 0; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none;
             color: #fff; font-size: 20px; text-shadow: 0 0 4px #000, 0 0 8px #000;
@@ -117,9 +152,18 @@
     <header>
         <a href="home.html" aria-label="Back to Home"><svg width="20" height="20" aria-hidden="true"><use href="#i-arrow-left"/></svg></a>
         <h1>Photo Compare</h1>
-        <div id="status" role="status">Loading models...</div>
+        <div id="status" role="status"></div>
     </header>
     <div id="progress"></div>
+
+    <div id="loader" role="status">
+        <div class="loader-box">
+            <i aria-hidden="true"></i>
+            <div><strong id="loaderTitle">Loading models...</strong><span id="loaderText">The first time can take a while. Please wait.</span></div>
+            <b id="loaderPercent" translate="no" aria-hidden="true"></b>
+            <u aria-hidden="true"></u>
+        </div>
+    </div>
 
     <main>
         <section id="refPanel" aria-labelledby="refTitle">
@@ -192,6 +236,7 @@
     <script src="./js/lib/face-api.js"></script>
     <script src="./js/core/utils.js"></script>
     <script src="./js/core/FaceCompare.js"></script>
+    <script src="./js/core/Download.js"></script>
     <script src="./js/core/SFace.js"></script>
     <script src="./js/icons.js"></script>
     <script>
@@ -210,6 +255,43 @@
         let queue = Promise.resolve();
 
         const setStatus = (text) => { $('status').textContent = text; };
+
+        const loading = { base: true, sface: false };
+        const downloaded = { base: null, sface: null }; // percent, once known
+        let sfaceReady = false;
+
+        function progressed(key, percent) {
+            downloaded[key] = percent;
+            updateLoader();
+        }
+
+        function updateLoader() {
+            const box = $('loader').firstElementChild;
+            box.hidden = !loading.base && !loading.sface;
+            const percent = downloaded[loading.sface ? 'sface' : 'base'];
+            box.classList.toggle('known', percent !== null);
+            box.style.setProperty('--done', (percent || 0) / 100);
+            $('loaderPercent').textContent = percent === null ? '' : `${percent}%`;
+            // At 100% the files are here; the model still has to start.
+            const title = percent === 100 ? 'Preparing model...' : loading.sface ? 'Loading SFace model...' : 'Loading models...';
+            const text = loading.sface ? 'The first time downloads about 24 MB. Please wait.' : 'The first time can take a while. Please wait.';
+            // Compare with what was last set: the shown text may be a translation.
+            if (updateLoader.title === title) return;
+            updateLoader.title = title;
+            $('loaderTitle').textContent = title;
+            $('loaderText').textContent = text;
+        }
+
+        /** SFace.load(), with the loader on screen until the first load ends. */
+        function loadSFace() {
+            if (sfaceReady) return SFace.load();
+            loading.sface = true;
+            if (done === total) setStatus(''); // not "Ready" while this downloads
+            updateLoader();
+            return SFace.load((percent) => progressed('sface', percent))
+                .then(() => { sfaceReady = true; })
+                .finally(() => { loading.sface = false; downloaded.sface = null; updateLoader(); });
+        }
 
         document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
@@ -290,7 +372,8 @@
 
         /** SFace vectors are only computed once that model has been chosen. */
         async function embedMissing(faces) {
-            if (model !== 'sface') return;
+            if (model !== 'sface' || faces.every((face) => face.sface)) return;
+            await loadSFace();
             for (const face of faces) face.sface = face.sface || await SFace.embed(face.crop);
         }
 
@@ -384,12 +467,14 @@
                 queue = queue.then(async () => {
                     if (!view.removed) {
                         showProgress();
+                        view.card.setAttribute('aria-busy', 'true');
                         try {
                             await handler(file, view);
                         } catch (error) {
                             console.error(error);
                             paint(view, 'skipped', 'Could not read', view.name);
                         }
+                        view.card.removeAttribute('aria-busy');
                         render();
                     }
                     done++;
@@ -484,13 +569,15 @@
             press('models', $('models').querySelector(`[data-model="${name}"]`));
             render();
             if (name !== 'sface') return;
+            // Start the download now, even if a photo is still being checked.
+            const pending = loadSFace();
+            pending.catch(() => {}); // handled below
             // Same queue as the photos, so detection and embedding never overlap.
             queue = queue.then(async () => {
                 try {
-                    setStatus('Loading SFace model...');
-                    await SFace.load();
+                    await pending;
                     await embedMissing([...refs.map((r) => r.face), ...queries.flatMap((q) => q.faces)]);
-                    setStatus('Ready');
+                    if (ready) setStatus('Ready');
                 } catch (error) {
                     console.error(error);
                     model = 'faceapi';
@@ -528,10 +615,26 @@
                     await faceapi.tf.setBackend('webgl');
                 }
                 await faceapi.tf.ready();
+                // face-api downloads its own files; watch the weights go past to show progress.
+                const plainFetch = window.fetch;
+                const total = Download.sizeOf(Object.keys(Download.SIZES).filter((p) => /^models\/[^/]+\.bin$/.test(p)));
+                let received = 0;
+                window.fetch = async (input, init) => {
+                    const response = await plainFetch(input, init);
+                    if (!String(input.url || input).endsWith('.bin') || !response.ok) return response;
+                    const data = await Download.read(response, (bytes) => {
+                        received += bytes;
+                        progressed('base', Download.percent(received, total));
+                    });
+                    return new Response(data, { headers: { 'Content-Type': 'application/octet-stream' } });
+                };
                 await faceapi.nets.ssdMobilenetv1.loadFromUri('./models');
                 await faceapi.nets.faceLandmark68Net.loadFromUri('./models');
                 await faceapi.nets.faceRecognitionNet.loadFromUri('./models');
+                window.fetch = plainFetch;
                 ready = true;
+                loading.base = false;
+                updateLoader();
                 setStatus('Ready');
                 render();
                 let saved = null;
@@ -539,6 +642,8 @@
                 if (saved === 'sface') chooseModel('sface');
             } catch (error) {
                 console.error(error);
+                loading.base = false;
+                updateLoader();
                 setStatus(`Could not load models: ${error.message}`);
             }
         })();

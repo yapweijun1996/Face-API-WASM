@@ -269,6 +269,9 @@ Click for photos, or drop photos and folders|点击选照片，或拖入照片�
 No images found|没有找到图片|Tiada imej ditemui|Không tìm thấy ảnh|画像が見つかりません|이미지를 찾을 수 없습니다
 Model|模型|Model|Mô hình|モデル|모델
 Recognition model|识别模型|Model pengecaman|Mô hình nhận diện|認識モデル|인식 모델
+The first time can take a while. Please wait.|首次加载可能需要一些时间，请稍候。|Kali pertama mungkin mengambil sedikit masa. Sila tunggu.|Lần đầu có thể mất một lúc. Vui lòng chờ.|初回は時間がかかることがあります。お待ちください。|처음에는 시간이 걸릴 수 있습니다. 잠시 기다려 주세요.
+The first time downloads about 24 MB. Please wait.|首次使用需下载约 24 MB，请稍候。|Kali pertama memuat turun kira-kira 24 MB. Sila tunggu.|Lần đầu cần tải khoảng 24 MB. Vui lòng chờ.|初回は約 24 MB をダウンロードします。お待ちください。|처음에는 약 24MB를 다운로드합니다. 잠시 기다려 주세요.
+Preparing model...|正在准备模型...|Menyediakan model...|Đang chuẩn bị mô hình...|モデルを準備中...|모델 준비 중...
 Loading SFace model...|正在加载 SFace 模型...|Memuatkan model SFace...|Đang tải mô hình SFace...|SFace モデルを読み込み中...|SFace 모델 불러오는 중...
 Could not load SFace|无法加载 SFace|Tidak dapat memuatkan SFace|Không tải được SFace|SFace を読み込めません|SFace를 불러올 수 없음
 SFace is more accurate. It downloads about 24 MB the first time.|SFace 更准确。首次使用需下载约 24 MB。|SFace lebih tepat. Ia memuat turun kira-kira 24 MB pada kali pertama.|SFace chính xác hơn. Lần đầu cần tải khoảng 24 MB.|SFace の方が高精度です。初回は約 24 MB をダウンロードします。|SFace가 더 정확합니다. 처음에는 약 24MB를 다운로드합니다.

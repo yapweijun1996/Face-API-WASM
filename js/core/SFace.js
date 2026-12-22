@@ -69,13 +69,22 @@
         });
     }
 
-    function load() {
+    /** onProgress(percent) follows the two large files; the first call starts the download. */
+    function load(onProgress = () => {}) {
         session = session || (async () => {
             if (!root.ort) await loadScript('./js/lib/ort/ort.wasm.min.js');
             root.ort.env.wasm.wasmPaths = new URL('./js/lib/ort/', document.baseURI).href;
             // Threads need COOP/COEP headers, which GitHub Pages cannot send.
             root.ort.env.wasm.numThreads = 1;
-            return root.ort.InferenceSession.create('./models/sface/face_recognition_sface_int8.onnx', { logSeverityLevel: 3 });
+            const files = ['models/sface/face_recognition_sface_int8.onnx', 'js/lib/ort/ort-wasm-simd-threaded.wasm'];
+            const total = root.Download.sizeOf(files);
+            let received = 0;
+            const [model, wasm] = await Promise.all(files.map(async (file) => root.Download.read(await fetch(`./${file}`), (bytes) => {
+                received += bytes;
+                onProgress(root.Download.percent(received, total));
+            })));
+            root.ort.env.wasm.wasmBinary = wasm;
+            return root.ort.InferenceSession.create(model, { logSeverityLevel: 3 });
         })().catch((error) => {
             session = null;
             throw error;

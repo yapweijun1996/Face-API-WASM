@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test js/core/core.test.js js/core/FaceCompare.test.js js/core/i18n.test.js js/core/SFace.test.js js/core/FaceStorage.test.js",
+    "test": "node --test js/core/core.test.js js/core/FaceCompare.test.js js/core/i18n.test.js js/core/SFace.test.js js/core/Download.test.js js/core/FaceStorage.test.js",
     "test:idb": "node --test js/core/FaceStorage.idb.test.js",
-    "test:all": "node --test js/core/core.test.js js/core/FaceCompare.test.js js/core/i18n.test.js js/core/SFace.test.js js/core/FaceStorage.test.js js/core/FaceStorage.idb.test.js examples/TMS/js/tms-db.test.js examples/TMS/js/tms-geometry.test.js examples/TMS/js/tms-liveness.test.js",
+    "test:all": "node --test js/core/core.test.js js/core/FaceCompare.test.js js/core/i18n.test.js js/core/SFace.test.js js/core/Download.test.js js/core/FaceStorage.test.js js/core/FaceStorage.idb.test.js examples/TMS/js/tms-db.test.js examples/TMS/js/tms-geometry.test.js examples/TMS/js/tms-liveness.test.js",
     "test:tms": "node --test examples/TMS/js/tms-db.test.js examples/TMS/js/tms-geometry.test.js examples/TMS/js/tms-liveness.test.js",
     "lint": "eslint js/core/ --max-warnings 0"
   },
