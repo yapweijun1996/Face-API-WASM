@@ -65,8 +65,13 @@ async function loadOpenCv(url) {
         script.onerror = () => reject(new Error('download failed'));
         document.head.appendChild(script);
     });
-    if (window.cv instanceof Promise) window.cv = await window.cv;
-    else if (!window.cv.Mat) await new Promise((resolve) => { window.cv.onRuntimeInitialized = resolve; });
+    await openCvReady();
+}
+
+/** The script only starts the runtime; wait until it can be used. Works in a worker too. */
+async function openCvReady() {
+    if (self.cv instanceof Promise) self.cv = await self.cv;
+    else if (!self.cv.Mat) await new Promise((resolve) => { self.cv.onRuntimeInitialized = resolve; });
 }
 
 /** Download a model file once and put it in OpenCV's in-memory file system. */

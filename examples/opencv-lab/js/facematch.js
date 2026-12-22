@@ -7,8 +7,7 @@ const MAYBE = 1.128;
 
 // YuNet runs out of memory in this build on very large images.
 const MAX_SIDE = 1024;
-const CAMERA_SIDE = 640; // smaller camera frames keep the page responsive
-const CROP = 112; // SFace input size
+const CAMERA_SIDE = 640; // smaller camera frames are quicker to check
 
 function fit(image) {
     const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
@@ -18,48 +17,72 @@ function fit(image) {
     return canvas;
 }
 
-/** Largest face in the image, its 5 points, aligned 112x112 crop and normalised feature. */
-function describeFace(keep, image, nets) {
-    const rgba = keep(cv.imread(image));
-    const rgb = keep(new cv.Mat());
-    const bgr = keep(new cv.Mat());
-    const found = keep(new cv.Mat());
-    cv.cvtColor(rgba, rgb, cv.COLOR_RGBA2RGB);
-    cv.cvtColor(rgba, bgr, cv.COLOR_RGBA2BGR);
-    nets.yunet.setInputSize(new cv.Size(bgr.cols, bgr.rows));
-    nets.yunet.detect(bgr, found);
-    if (!found.rows) return null;
+const pixels = (canvas) => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
 
-    // Each row: x, y, width, height, five points (x, y), score.
-    const faces = Array.from({ length: found.rows }, (_, i) => Array.from(found.data32F.slice(i * 15, i * 15 + 15)));
-    const face = faces.sort((p, q) => q[2] * q[3] - p[2] * p[3])[0];
-    const points = [0, 1, 2, 3, 4].map((i) => [face[4 + i * 2], face[5 + i * 2]]);
+/* ---- Recognition in a worker, so the page does not freeze ---- */
 
-    const [a, b, c, d, e, f] = SFace.similarity(points, SFace.TEMPLATE);
-    const move = keep(cv.matFromArray(2, 3, cv.CV_64F, [a, c, e, b, d, f]));
-    const crop = keep(new cv.Mat());
-    cv.warpAffine(rgb, crop, move, new cv.Size(CROP, CROP));
-    nets.sface.setInput(keep(cv.blobFromImage(crop, 1, new cv.Size(CROP, CROP), new cv.Scalar(0, 0, 0, 0), false, false)));
-    const values = Array.from(keep(nets.sface.forward()).data32F);
-    const length = Math.hypot(...values);
+const WORKER_WAIT = 180000; // the first answer includes downloading OpenCV.js and the models
+let worker = null;
+let workerBroken = false;
+let queue = Promise.resolve(); // one request at a time
+
+/** A worker that answers one request at a time. Errors that mean "unusable" carry `broken`. */
+function createWorker() {
+    const thread = new Worker('./js/face-worker.js');
+    let pending = null;
+    let dead = null;
+    const finish = (error, faces) => {
+        if (!pending) return;
+        const { resolve, reject, timeout } = pending;
+        pending = null;
+        clearTimeout(timeout);
+        if (error) reject(error);
+        else resolve(faces);
+    };
+    const fail = (message) => {
+        dead = Object.assign(new Error(message), { broken: true });
+        thread.terminate();
+        finish(dead);
+    };
+    thread.onerror = (event) => { event.preventDefault(); fail(event.message || 'the worker could not load'); };
+    thread.onmessage = ({ data }) => {
+        if (data.failed) fail(data.failed);
+        else finish(data.error && new Error(data.error), data.faces);
+    };
     return {
-        box: { x: face[0], y: face[1], width: face[2], height: face[3] },
-        points,
-        feature: values.map((v) => v / length),
-        crop: matToCanvas(crop)
+        ask: (images) => new Promise((resolve, reject) => {
+            if (dead) return reject(dead);
+            pending = { resolve, reject, timeout: setTimeout(() => fail('the worker did not answer'), WORKER_WAIT) };
+            thread.postMessage({ images });
+        }),
+        close: () => thread.terminate()
     };
 }
 
-let loadedNets;
-async function loadNets() {
-    if (loadedNets) return loadedNets;
-    const yunet = await modelFile('./models/yunet/yunet.onnx');
-    const sface = await modelFile('../../models/sface/face_recognition_sface_int8.onnx');
-    loadedNets = {
-        yunet: new cv.FaceDetectorYN(yunet, '', new cv.Size(320, 320), 0.6, 0.3, 5000),
-        sface: cv.readNetFromONNX(sface)
-    };
-    return loadedNets;
+/**
+ * Faces from the worker, or from the page if a worker cannot be used. Both modes come here, so the
+ * models are loaded only once; the worker is kept for the life of the page.
+ */
+function analyse(canvases) {
+    const answer = queue.then(async () => {
+        if (!workerBroken) {
+            try {
+                if (!worker) {
+                    try { worker = createWorker(); } catch (error) { throw Object.assign(error, { broken: true }); }
+                }
+                return await worker.ask(canvases.map(pixels));
+            } catch (error) {
+                if (!error.broken) throw error;
+                console.warn(`Face worker: ${error.message}`);
+                workerBroken = true;
+                worker = null;
+                $('#slow').textContent = 'The background worker is not available, so the check runs on the page and may feel slow.';
+            }
+        }
+        return describeAll(canvases.map(pixels), await loadNets());
+    });
+    queue = answer.catch(() => {});
+    return answer;
 }
 
 /* ---- The four steps ---- */
@@ -133,7 +156,10 @@ function showSide(i, image, face, note = 'No face found', mirror = false) {
     } else {
         placeholder(view, 320, 240, note);
     }
-    if (face) drawImageOn($(`#crop${i}`), face.crop);
+    if (face) {
+        const { data, width, height } = face.crop;
+        Object.assign($(`#crop${i}`), { width, height }).getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
+    }
     else placeholder($(`#crop${i}`), CROP, CROP, 'no face');
     paint($(`#grid${i}`), face ? face.feature : Array(128).fill(0), 0.25, (v) => (v < 0 ? [30, 80, 190] : [200, 30, 60]));
     $(`#values${i}`).textContent = face ? `First 6: ${face.feature.slice(0, 6).map(signed).join(', ')} ...` : 'No numbers yet.';
@@ -167,6 +193,7 @@ let reference = null;
 let stream = null;
 let timer = 0;
 let generation = 0;
+let referenceChanges = 0;
 let lastGood = ''; // the last camera that started
 
 const isCamera = () => $('#demo').value === 'camera';
@@ -266,7 +293,8 @@ async function startCamera() {
     }
 }
 
-function tick(mine) {
+async function tick(mine) {
+    await queue; // a frame from before a restart may still be in the worker
     if (mine !== generation) return;
     try {
         if (video.videoWidth) {
@@ -274,7 +302,8 @@ function tick(mine) {
             frame.width = Math.round(video.videoWidth * scale);
             frame.height = Math.round(video.videoHeight * scale);
             frame.getContext('2d').drawImage(video, 0, 0, frame.width, frame.height);
-            const face = withMats((keep) => describeFace(keep, frame, loadedNets));
+            const [face] = await analyse([frame]);
+            if (mine !== generation) return; // stopped or changed while this frame was checked
             // Only the picture on screen is mirrored; `face` came from the camera frame as it is.
             showSide(1, frame, face, '', $('#mirror').checked);
             const result = showCompare(reference, face);
@@ -283,12 +312,13 @@ function tick(mine) {
             window.labState.live = result;
         }
     } catch (error) {
+        if (mine !== generation) return;
         console.error(errorText(error));
         stopCamera('The camera check stopped because of an error. Try again.');
         return;
     }
-    // A pause between frames keeps the Stop button responsive.
-    timer = setTimeout(() => tick(mine), 100);
+    // On the page a longer pause keeps the Stop button responsive.
+    timer = setTimeout(() => tick(mine), workerBroken ? 100 : 30);
 }
 
 /* ---- Page ---- */
@@ -298,8 +328,10 @@ async function faceMatch(originals, params) {
     reference = null;
     stopCamera('Reading the reference photo...');
     const images = originals.slice(0, camera ? 1 : 2).map(fit);
-    const nets = await loadNets();
-    const faces = withMats((keep) => images.map((image) => describeFace(keep, image, nets)));
+    const asked = referenceChanges;
+    const faces = await analyse(images);
+    // The mode or reference changed while waiting; lab() runs this again for the new choice.
+    if (camera !== isCamera() || asked !== referenceChanges) return { summary: '', views: [], data: {} };
     document.querySelectorAll('.second').forEach((node) => { node.textContent = camera ? 'Camera' : 'Second photo'; });
     $('#steps').hidden = false;
     showSide(0, images[0], faces[0]);
@@ -338,7 +370,10 @@ $('#demo').addEventListener('change', () => {
     $('#steps').classList.toggle('camera', isCamera());
     stopCamera();
 });
-$('#file0').addEventListener('change', () => stopCamera());
+$('#file0').addEventListener('change', () => {
+    referenceChanges += 1;
+    stopCamera();
+});
 addEventListener('pagehide', () => stopCamera());
 document.addEventListener('visibilitychange', () => {
     if (document.hidden && stream) stopCamera('Camera stopped because the page was hidden.');
