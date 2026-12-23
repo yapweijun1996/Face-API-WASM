@@ -4,9 +4,9 @@
  * Strategy (mirrors examples/TMS/sw.js — "always-latest code + offline-capable"):
  *  - App shell (*.html / js/core/*.js / js/icons.js / manifest) → network-first:
  *    online always serves the freshest server copy; offline falls back to cache.
- *  - Heavy assets (models/ ~12MB, js/lib/ ~4MB — near-immutable) → cache-first:
- *    fetched once on first use, then instant + offline. NOT precached on install
- *    (too large); cache-first grabs them the first time a page requests them.
+ *  - Heavy assets (models/, js/lib/ — near-immutable) → cache-first. The files the
+ *    face pages need on this device are fetched on install (5-9 MB), so they work
+ *    offline even if never opened; the rest (SFace, other libraries) on first use.
  *
  * Scope note: this SW is registered from "./sw.js" at the repo root, giving it
  * scope "/". The TMS example registers its own SW from examples/TMS/sw.js with the
@@ -16,11 +16,15 @@
  *
  * Update flow: bump VERSION → new SW installs → activate clears old caches →
  * clients.claim() takes control. Pages are reloaded by the browser on next nav.
+ * An app update keeps the heavy files; bump STATIC_VERSION only when one of them changes.
  */
 
 const VERSION = 'faceapi-v12';
 const APP_CACHE = `app-${VERSION}`;
-const STATIC_CACHE = `static-${VERSION}`;
+const STATIC_VERSION = 'faceapi-v12';
+const STATIC_CACHE = `static-${STATIC_VERSION}`;
+// Caches are shared by the whole origin: clean up only our own, never the other app's.
+const OWN_CACHE = /^(app|static)-faceapi-v/;
 
 // App shell — network-first; precached so the first offline load has a shell.
 const APP_SHELL = [
@@ -56,9 +60,28 @@ const APP_SHELL = [
     './js/core/FaceRegistrationManager.js'
 ];
 
+// index.html always uses the tiny detector; the other pages pick theirs with this same function.
+importScripts('./js/core/DeviceProfile.js');
+const DETECTORS = ['tiny_face_detector_model'];
+if (self.DeviceProfile.recommendDetectorModel() === 'ssd') DETECTORS.push('ssd_mobilenetv1_model');
+const OFFLINE_ASSETS = [
+    './js/lib/face-api.js',
+    ...[...DETECTORS, 'face_landmark_68_model', 'face_recognition_model']
+        .flatMap((name) => [`./models/${name}-weights_manifest.json`, `./models/${name}.bin`])
+];
+
+// Best effort: a failed download never blocks the app; cache-first fetches it on use.
+async function precacheOfflineAssets() {
+    const cache = await caches.open(STATIC_CACHE);
+    await Promise.all(OFFLINE_ASSETS.map(async (url) => {
+        if (!(await cache.match(url))) await cache.add(url).catch(() => {});
+    }));
+}
+
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(APP_CACHE).then((c) => c.addAll(APP_SHELL)).catch(() => {})
+            .then(precacheOfflineAssets).catch(() => {})
     );
     // The new SW waits as soon as it finishes installing — these are stateless
     // demo pages (no in-progress flow to protect, unlike TMS clock-in).
@@ -73,7 +96,8 @@ self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
         const keys = await caches.keys();
         await Promise.all(
-            keys.filter((k) => k !== APP_CACHE && k !== STATIC_CACHE).map((k) => caches.delete(k))
+            keys.filter((k) => OWN_CACHE.test(k) && k !== APP_CACHE && k !== STATIC_CACHE)
+                .map((k) => caches.delete(k))
         );
         await self.clients.claim();
     })());

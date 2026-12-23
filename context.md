@@ -35,6 +35,7 @@ including reading one face with each model.
 
 - UI text is written in English; add its translations (zh, ms, vi, ja, ko) to `js/ui/i18n.js`.
 - Releasing page or script changes: bump `VERSION` in both `js/ui/shell.js` and `sw.js`, and add new files to `APP_SHELL` in `sw.js`.
+- Changing a file in `js/lib/` or `models/`: also bump `STATIC_VERSION` in `sw.js`; those files are cached first and survive app updates.
 - Viewport stays locked (`maximum-scale=1, user-scalable=no`): owner's decision for the PWA.
 - Before merging UI: look at screenshots at 1440, 768 and 390 px; tap targets at least 44px.
 - Do not add test photos or anyone's face data to the repo.
@@ -147,5 +148,5 @@ on very few images; treat them as leads, not results.
 - The native `BarcodeDetector` is missing in Firefox and, by default, in Safari (MDN, not device-tested).
 - Analogue gauges with OpenCV.js: 193/200 generated straight-on dials read (max error 0.5%), 0 of 8 real
   photos read, and wrong values when the camera was rolled 8 degrees. Not usable on real gauges as built.
-- Test 27 (`barcode.html`, 2026-12-23) reads barcodes with the vendored ZXing in `js/lib/zxing/`. `sw.js` serves `js/lib/` cache-first: rename the folder or bump the cache when upgrading. Untested on a real phone or iOS Safari.
+- Test 27 (`barcode.html`, 2026-12-23) reads barcodes with the vendored ZXing in `js/lib/zxing/`. `sw.js` serves `js/lib/` cache-first: rename the folder or bump `STATIC_VERSION` when upgrading. Untested on a real phone or iOS Safari.
   `home.html` links to it (English only).

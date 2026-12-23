@@ -16,6 +16,8 @@
 const VERSION = 'tms-v38';
 const APP_CACHE = `app-${VERSION}`;
 const STATIC_CACHE = `static-${VERSION}`;
+// Caches are shared by the whole origin: clean up only our own, never the other app's.
+const OWN_CACHE = /^(app|static)-tms-v/;
 
 // 应用外壳（network-first；预缓存以便离线首屏）
 const APP_SHELL = [
@@ -44,7 +46,8 @@ self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
         const keys = await caches.keys();
         await Promise.all(
-            keys.filter((k) => k !== APP_CACHE && k !== STATIC_CACHE).map((k) => caches.delete(k))
+            keys.filter((k) => OWN_CACHE.test(k) && k !== APP_CACHE && k !== STATIC_CACHE)
+                .map((k) => caches.delete(k))
         );
         await self.clients.claim();
     })());
