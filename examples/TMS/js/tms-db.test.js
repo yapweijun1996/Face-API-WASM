@@ -55,3 +55,77 @@ test('TmsDB init: onupgradeneeded 事务 abort 触发时 reject', async () => {
     const db = new TmsDB();
     await assert.rejects(() => db.init(), /upgrade aborted/);
 });
+
+// ---------- against a real IndexedDB implementation ----------
+const { IDBFactory, IDBKeyRange: KeyRange, IDBObjectStore: ObjectStore } = require('fake-indexeddb');
+const R = require('./tms-rules.js');
+
+async function openDb() {
+    globalThis.indexedDB = new IDBFactory();
+    globalThis.IDBKeyRange = KeyRange;
+    const db = await new TmsDB().init();
+    await db.saveEmployee({ id: 'a', name: 'Alice' });
+    await db.saveEmployee({ id: 'b', name: 'Bob' });
+    return db;
+}
+const allows = (type, manual = false) => (last) => R.decideClock(last, Date.now(), manual, 60000) === type;
+const clock = (db, id, type, manual) => db.addClock({ employeeId: id, type }, allows(type, manual));
+
+test('addClock: of two concurrent writers only one records', async () => {
+    const db = await openDb();
+    const other = await new TmsDB().init();
+    const results = await Promise.all([clock(db, 'a', 'in'), clock(other, 'a', 'in')]);
+    assert.deepStrictEqual(results.map(r => r.refused || 'saved').sort(), ['saved', 'stale']);
+    assert.strictEqual((await db.getAllAttendance()).length, 1);
+    assert.strictEqual((await clock(db, 'a', 'out', true)).record.type, 'out');
+});
+
+test('addClock: a deleted person is refused and nothing is written', async () => {
+    const db = await openDb();
+    await db.deleteEmployee('a', R.noFramesPatch);
+    assert.deepStrictEqual(await clock(db, 'a', 'in'), { refused: 'gone' });
+    assert.strictEqual((await db.getAllAttendance()).length, 0);
+});
+
+test('a write whose transaction aborts after the request succeeded is rejected', async () => {
+    const db = await openDb();
+    const add = ObjectStore.prototype.add;
+    ObjectStore.prototype.add = function (...args) {
+        const request = add.apply(this, args);
+        const tx = this.transaction;
+        request.addEventListener('success', () => tx.abort());
+        return request;
+    };
+    try {
+        await assert.rejects(() => db.addAttendance({ employeeId: 'a', type: 'in' }));
+        await assert.rejects(() => clock(db, 'a', 'in'));
+    } finally {
+        ObjectStore.prototype.add = add;
+    }
+    assert.strictEqual((await db.getAllAttendance()).length, 0);
+});
+
+test('deleteEmployee removes the person and their frames, keeps every record', async () => {
+    const db = await openDb();
+    const add = async (employeeId, verifyStatus) => {
+        const rec = await db.addAttendance({ employeeId, type: 'in', verifyStatus, hasFrames: true });
+        await db.saveFrames(rec.recordId, ['data:x']);
+        return rec.recordId;
+    };
+    const ids = [await add('a', 'pending'), await add('a', 'error'), await add('a', 'suspect'), await add('a', 'real')];
+    const bob = await add('b', 'pending');
+    await db.deleteEmployee('a', R.noFramesPatch);
+
+    assert.deepStrictEqual((await db.getAllEmployees()).map(e => e.id), ['b']);
+    const byId = new Map((await db.getAllAttendance()).map(r => [r.recordId, r]));
+    assert.strictEqual(byId.size, 5);
+    assert.deepStrictEqual(ids.map(id => byId.get(id).verifyStatus), ['error_permanent', 'error_permanent', 'suspect', 'real']);
+    for (const id of ids) {
+        assert.strictEqual(byId.get(id).hasFrames, false);
+        assert.strictEqual(await db.getFrames(id), null);
+        await db.saveFrames(id, ['late']);   // a clock finishing after the delete
+        assert.strictEqual(await db.getFrames(id), null);
+    }
+    assert.strictEqual(byId.get(bob).verifyStatus, 'pending');
+    assert.deepStrictEqual(await db.getFrames(bob), ['data:x']);
+});

@@ -21,6 +21,7 @@ const TmsTabular = (() => {
             this.pageInfoText = options.pageInfoText || ((s) => `${s.start}-${s.end} / ${s.total}`);
             this.onRowClick = typeof options.onRowClick === 'function' ? options.onRowClick : null;
             this.rowTitle = typeof options.rowTitle === 'function' ? options.rowTitle : null;
+            this.rowClickable = typeof options.rowClickable === 'function' ? options.rowClickable : null;
             this.data = [];
             this.page = 1;
             this.pageSize = this.pageSizeSelect ? parseInt(this.pageSizeSelect.value, 10) || 10 : 10;
@@ -136,7 +137,7 @@ const TmsTabular = (() => {
 
         renderRow(row) {
             const tr = document.createElement('tr');
-            if (this.onRowClick) {
+            if (this.onRowClick && (!this.rowClickable || this.rowClickable(row))) {
                 tr.className = 'table-row-clickable';
                 tr.tabIndex = 0;
                 tr.setAttribute('role', 'button');

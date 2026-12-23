@@ -35,19 +35,40 @@
             && decideClock(last, now, true, cooldownMs) === 'out';
     }
 
-    /** recordIds of "in" records with a missing clock-out. Derived on read; records are not changed. */
-    function unclosedIns(records, now) {
+    /** One walk over all records that decides which "in" each "out" closes. */
+    function pairUp(records, now) {
         const open = new Map();
+        const shifts = [];
         const missing = new Set();
-        [...records].sort((a, b) => a.timestamp - b.timestamp).forEach(r => {
+        const shift = (r, end) => ({ employeeId: r.employeeId, employeeName: r.employeeName, start: r.timestamp, end });
+        [...records].sort((a, b) => a.timestamp - b.timestamp || a.recordId - b.recordId).forEach(r => {
             const prev = open.get(r.employeeId);
-            if (prev && (r.type === 'in' || isUnclosed(prev.timestamp, r.timestamp))) missing.add(prev.recordId);
+            if (prev) {
+                if (r.type === 'in' || isUnclosed(prev.timestamp, r.timestamp)) missing.add(prev.recordId);
+                else shifts.push(shift(prev, r.timestamp));
+            }
             if (r.type === 'in') open.set(r.employeeId, r);
             else open.delete(r.employeeId);
         });
-        open.forEach(r => { if (isUnclosed(r.timestamp, now)) missing.add(r.recordId); });
-        return missing;
+        open.forEach(r => {
+            if (isUnclosed(r.timestamp, now)) missing.add(r.recordId);
+            else shifts.push(shift(r, null));
+        });
+        return { shifts, missing };
     }
+
+    /** recordIds of "in" records with a missing clock-out. Derived on read; records are not changed. */
+    const unclosedIns = (records, now) => pairUp(records, now).missing;
+
+    /**
+     * Worked shifts, paired over all records so that one may cross midnight or a month end. The caller
+     * credits each to the day of its `start`. Unclosed shifts, orphan outs and replaced ins are left out.
+     * @returns {{employeeId, employeeName, start, end}[]} end is null while still on duty
+     */
+    const pairShifts = (records, now) => pairUp(records, now).shifts;
+
+    /** Worked time so far; never negative when the device clock was changed. */
+    const shiftMs = (shift, now) => Math.max(0, (shift.end == null ? now : shift.end) - shift.start);
 
     /** Realtime AI mode: every clock must pass the blocking AI check. */
     const needsRealtimeGate = (settings) => !!settings.liveness && settings.livenessMode === 'realtime';
@@ -71,7 +92,7 @@
 
     const api = {
         UNCLOSED_SHIFT_MS, MIN_SHIFT_MS, PRESENCE_GAP_MS, HEALTH_RECHECK_MS,
-        isUnclosed, decideClock, canClockOutEarly, unclosedIns, needsRealtimeGate, clockVerifyStatus, noFramesPatch
+        isUnclosed, decideClock, canClockOutEarly, unclosedIns, pairShifts, shiftMs, needsRealtimeGate, clockVerifyStatus, noFramesPatch
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.TmsRules = api;
