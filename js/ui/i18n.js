@@ -119,7 +119,6 @@ Unknown|陌生人|Tidak Dikenali|Không xác định|不明|알 수 없음
 No match found|没有匹配结果|Tiada padanan|Không tìm thấy kết quả khớp|一致なし|일치 항목 없음
 Loading from IndexedDB...|正在从 IndexedDB 读取...|Memuatkan dari IndexedDB...|Đang tải từ IndexedDB...|IndexedDB から読み込み中...|IndexedDB에서 불러오는 중...
 Loaded {0} users from IndexedDB|已从 IndexedDB 载入 {0} 位用户|{0} pengguna dimuatkan dari IndexedDB|Đã tải {0} người dùng từ IndexedDB|IndexedDB から {0} 人を読み込みました|IndexedDB에서 사용자 {0}명을 불러왔습니다
-No registered users found in IndexedDB|IndexedDB 中没有已注册用户|Tiada pengguna berdaftar dalam IndexedDB|Không có người dùng nào trong IndexedDB|IndexedDB に登録ユーザーがいません|IndexedDB에 등록된 사용자가 없습니다
 Failed to load from IndexedDB: {0}|从 IndexedDB 读取失败：{0}|Gagal memuatkan dari IndexedDB: {0}|Không tải được từ IndexedDB: {0}|IndexedDB の読み込みに失敗：{0}|IndexedDB 불러오기 실패: {0}
 Loading JSON file...|正在读取 JSON 文件...|Memuatkan fail JSON...|Đang tải tệp JSON...|JSON ファイルを読み込み中...|JSON 파일 불러오는 중...
 Loaded {0} users from JSON|已从 JSON 载入 {0} 位用户|{0} pengguna dimuatkan dari JSON|Đã tải {0} người dùng từ JSON|JSON から {0} 人を読み込みました|JSON에서 사용자 {0}명을 불러왔습니다
@@ -281,6 +280,9 @@ Preparing model...|正在准备模型...|Menyediakan model...|Đang chuẩn bị
 Loading SFace model...|正在加载 SFace 模型...|Memuatkan model SFace...|Đang tải mô hình SFace...|SFace モデルを読み込み中...|SFace 모델 불러오는 중...
 Could not load SFace|无法加载 SFace|Tidak dapat memuatkan SFace|Không tải được SFace|SFace を読み込めません|SFace를 불러올 수 없음
 SFace is more accurate. It downloads about 24 MB the first time.|SFace 更准确。首次使用需下载约 24 MB。|SFace lebih tepat. Ia memuat turun kira-kira 24 MB pada kali pertama.|SFace chính xác hơn. Lần đầu cần tải khoảng 24 MB.|SFace の方が高精度です。初回は約 24 MB をダウンロードします。|SFace가 더 정확합니다. 처음에는 약 24MB를 다운로드합니다.
+Nobody is registered yet|还没有人注册|Belum ada sesiapa yang didaftarkan|Chưa có ai được đăng ký|まだ誰も登録されていません|아직 등록된 사람이 없습니다
+Register a face|注册人脸|Daftar wajah|Đăng ký khuôn mặt|顔を登録する|얼굴 등록하기
+Register a face, or upload a JSON file.|请注册人脸，或上传 JSON 文件。|Daftar wajah, atau muat naik fail JSON.|Hãy đăng ký khuôn mặt hoặc tải lên tệp JSON.|顔を登録するか、JSON ファイルを読み込んでください。|얼굴을 등록하거나 JSON 파일을 업로드하세요.
 `;
 
     const exact = new Map();
