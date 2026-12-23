@@ -240,7 +240,7 @@
             await renderEmployees();
             await renderRecords();
             applySettingsToUi();
-            TmsBackup.mount({ db: tmsDB, i18n: I18N, toast });
+            TmsBackup.mount({ db: tmsDB, i18n: I18N, toast, onStaffChange: announceStaffChange });
 
             hideBoot();
             switchTab('clock');

@@ -378,7 +378,7 @@
     const backupDue = (lastBackupAt, staff, now) => staff > 0 && !(now - lastBackupAt < REMIND_AFTER_MS);
 
     // ---------- the "Data" section ----------
-    function mount({ db, i18n, toast }) {
+    function mount({ db, i18n, toast, onStaffChange }) {
         const $ = (id) => document.getElementById(id);
         const t = (key, vars) => i18n.t(key, vars);
         const keepSelect = $('keepPhotosSelect');
@@ -508,6 +508,7 @@
             $('appModal').querySelector('.modal-close').style.display = 'none';
             try {
                 const added = await restoreBackup(db, blob);
+                onStaffChange();                       // other tabs reload their staff
                 busy();
                 await dialog(t('data_restored_title'), paragraphs([t('data_restored', { staff: added.employees, records: added.records, photos: added.photos })]), [closeAction()]);
                 location.reload();                     // staff, matcher and settings all start over
