@@ -139,8 +139,8 @@ test('records arriving unsorted and from two people pair by time', () => {
 
 const NIGHT = { workStart: '22:00', workEnd: '06:00', graceMin: 10 };
 const DAY = { workStart: '09:00', workEnd: '18:00', graceMin: 10 };
-const came = (schedule, ts) => R.clockStatus('in', ts, null, schedule);
-const left = (schedule, inTs, ts) => R.clockStatus('out', ts, { type: 'in', timestamp: inTs }, schedule);
+const came = (settings, ts, emp) => R.clockStatus('in', ts, null, emp, settings);
+const left = (settings, inTs, ts, emp) => R.clockStatus('out', ts, { type: 'in', timestamp: inTs }, emp, settings);
 
 test('night schedule: late and early follow the shift, not the time of day', () => {
     assert.strictEqual(came(NIGHT, at(5, 21, 30)), 'ontime');
@@ -177,12 +177,11 @@ test('a shift starting or ending at midnight', () => {
 
 test('own hours decide for that person, others follow the company schedule', () => {
     const night = { schedule: { workStart: '22:00', workEnd: '06:00' } };
-    const own = R.scheduleOf(night, DAY);
-    assert.deepStrictEqual(own, { workStart: '22:00', workEnd: '06:00', graceMin: 10 });
-    assert.strictEqual(came(own, at(5, 22)), 'ontime');
-    assert.strictEqual(left(own, at(5, 22), at(6, 6)), 'ontime');
+    assert.strictEqual(came(DAY, at(5, 22), night), 'ontime');
+    assert.strictEqual(came(DAY, at(5, 22, 11), night), 'late');
+    assert.strictEqual(left(DAY, at(5, 22), at(6, 6), night), 'ontime');
     for (const emp of [null, {}, { schedule: null }, { schedule: { workStart: '22:00' } }]) {
-        assert.deepStrictEqual(R.scheduleOf(emp, DAY), DAY);
+        assert.deepStrictEqual(R.scheduleOf(emp, DAY), { workStart: '09:00', workEnd: '18:00' });
     }
 });
 
@@ -191,4 +190,41 @@ test('isSchedule needs two different valid times', () => {
     for (const s of [null, {}, { workStart: '', workEnd: '06:00' }, { workStart: '09:00', workEnd: '09:00' }, { workStart: '24:00', workEnd: '06:00' }]) {
         assert.ok(!R.isSchedule(s), JSON.stringify(s));
     }
+});
+
+// 2026-01-05 is a Monday: day, night, rest, morning, then usual hours.
+const ROSTER = { roster: {
+    '2026-01-05': { workStart: '09:00', workEnd: '18:00' },
+    '2026-01-06': { workStart: '22:00', workEnd: '06:00' },
+    '2026-01-07': 'off',
+    '2026-01-08': { workStart: '06:00', workEnd: '14:00' }
+}, schedule: { workStart: '10:00', workEnd: '19:00' } };
+
+test('roster: each shift is judged by its own day', () => {
+    assert.strictEqual(came(DAY, at(5, 9, 11), ROSTER), 'late');
+    assert.strictEqual(left(DAY, at(5, 9), at(5, 18), ROSTER), 'ontime');
+    assert.strictEqual(came(DAY, at(6, 21, 50), ROSTER), 'ontime');
+    assert.strictEqual(came(DAY, at(7, 0, 30), ROSTER), 'late');               // still Tuesday's night shift
+    assert.strictEqual(left(DAY, at(6, 22), at(7, 5), ROSTER), 'early');
+    assert.strictEqual(left(DAY, at(6, 22), at(7, 6, 10), ROSTER), 'ontime');  // ends on the rest day
+    assert.strictEqual(came(DAY, at(8, 5, 50), ROSTER), 'ontime');
+    assert.strictEqual(came(DAY, at(8, 6, 15), ROSTER), 'late');
+    assert.strictEqual(came(DAY, at(9, 10), ROSTER), 'ontime');                // not in the roster: own hours
+    assert.strictEqual(came(DAY, at(9, 10, 11), ROSTER), 'late');
+});
+
+test('roster: work on a rest day is never late or early, and ends as overtime', () => {
+    assert.strictEqual(came(DAY, at(7, 13), ROSTER), 'ontime');
+    assert.strictEqual(left(DAY, at(7, 13), at(7, 15), ROSTER), 'overtime');
+});
+
+test('roster: arriving up to an hour early counts for the next shift even right after another one', () => {
+    const tight = { roster: { '2026-01-05': { workStart: '22:00', workEnd: '06:00' }, '2026-01-06': { workStart: '06:00', workEnd: '14:00' } } };
+    assert.strictEqual(came(DAY, at(6, 5, 50), tight), 'ontime');
+    assert.strictEqual(came(DAY, at(6, 4, 30), tight), 'late');
+});
+
+test('roster: an unusable entry is ignored', () => {
+    const emp = { roster: { '2026-01-05': { workStart: '25:00', workEnd: '06:00' } } };
+    assert.deepStrictEqual(R.shiftOn(emp, '2026-01-05', DAY), { workStart: '09:00', workEnd: '18:00', off: false, rostered: false });
 });

@@ -76,37 +76,66 @@
     const isSchedule = (s) => !!s && [s.workStart, s.workEnd].every(v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v))
         && s.workStart !== s.workEnd;
 
-    /** The hours one employee is judged by: their own, or else the company's. The grace is shared. */
-    const scheduleOf = (emp, { workStart, workEnd, graceMin }) =>
-        ({ workStart, workEnd, ...(emp && isSchedule(emp.schedule) ? emp.schedule : {}), graceMin });
+    /** An employee's usual hours: their own, or else the company's. */
+    const scheduleOf = (emp, { workStart, workEnd }) =>
+        ({ workStart, workEnd, ...(emp && isSchedule(emp.schedule) ? emp.schedule : {}) });
 
-    /** The scheduled shift a clock-in belongs to: from halfway through the time off before it. */
-    function scheduledShift(inTs, workStart, workEnd) {
-        const [startMin, endMin] = [workStart, workEnd].map(hm => {
-            const [h, m] = String(hm || '0:0').split(':').map(Number);
-            return (h || 0) * 60 + (m || 0);
-        });
-        const at = (dayOffset, minutes) => {
-            const d = new Date(inTs);
-            d.setDate(d.getDate() + dayOffset);
-            return d.setHours(0, minutes, 0, 0);
+    /** A roster day: a rest day or that day's hours. Days not in the roster follow the usual hours. */
+    const isRosterEntry = (v) => v === 'off' || isSchedule(v);
+
+    /** Local calendar day as YYYY-MM-DD. */
+    function dayKey(ts) {
+        const d = new Date(ts);
+        return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    }
+
+    /** The hours of the shift that starts on that day. A rest day keeps the usual hours, marked off. */
+    function shiftOn(emp, key, settings) {
+        const { workStart, workEnd } = scheduleOf(emp, settings);
+        const entry = emp && emp.roster && emp.roster[key];
+        const rostered = isRosterEntry(entry);
+        return { workStart, workEnd, ...(isSchedule(entry) ? entry : {}), off: entry === 'off', rostered };
+    }
+
+    const ARRIVE_EARLY_MS = 3600000;
+
+    /** The shift a clock-in belongs to: from halfway through the time off before it, at least 1 h early. */
+    function shiftFor(inTs, emp, settings) {
+        const shiftAt = (dayOffset) => {
+            const day = new Date(inTs);
+            day.setHours(12, 0, 0, 0);
+            day.setDate(day.getDate() + dayOffset);
+            const shift = shiftOn(emp, dayKey(day), settings);
+            const [start, end] = [shift.workStart, shift.workEnd].map(hm => {
+                const [h, m] = String(hm || '0:0').split(':').map(Number);
+                return (h || 0) * 60 + (m || 0);
+            });
+            const at = (addDays, minutes) => {
+                const d = new Date(day);
+                d.setDate(d.getDate() + addDays);
+                return d.setHours(0, minutes, 0, 0);
+            };
+            return { off: shift.off, start: at(0, start), end: at(end <= start ? 1 : 0, end) };
         };
-        const overnight = endMin <= startMin ? 1 : 0;
-        const offMs = (startMin - endMin + (overnight ? 0 : 1440)) * 60000;
-        const day = [1, 0].find(d => inTs >= at(d, startMin) - offMs / 2);
-        const startDay = day === undefined ? -1 : day;
-        return { start: at(startDay, startMin), end: at(startDay + overnight, endMin) };
+        for (const dayOffset of [1, 0]) {
+            const shift = shiftAt(dayOffset);
+            const timeOff = shift.start - shiftAt(dayOffset - 1).end;
+            if (inTs >= shift.start - Math.max(timeOff / 2, ARRIVE_EARLY_MS)) return shift;
+        }
+        return shiftAt(-1);
     }
 
     /**
-     * Late, early, overtime or on time, against the shift the person clocked in for.
+     * Late, early, overtime or on time, against the shift the person clocked in for. Work on a rest day
+     * is never late or early, and ends as overtime.
      * `last` is their previous record: it says which shift an "out" ends.
      */
-    function clockStatus(type, ts, last, { workStart, workEnd, graceMin }) {
+    function clockStatus(type, ts, last, emp, settings) {
         const minute = Math.floor(ts / 60000) * 60000;
         const inTs = type === 'out' && last && last.type === 'in' ? last.timestamp : ts;
-        const shift = scheduledShift(inTs, workStart, workEnd);
-        if (type === 'in') return minute > shift.start + (graceMin || 0) * 60000 ? 'late' : 'ontime';
+        const shift = shiftFor(inTs, emp, settings);
+        if (shift.off) return type === 'in' ? 'ontime' : 'overtime';
+        if (type === 'in') return minute > shift.start + (settings.graceMin || 0) * 60000 ? 'late' : 'ontime';
         if (minute < shift.end) return 'early';
         return minute > shift.end + OVERTIME_AFTER_MIN * 60000 ? 'overtime' : 'ontime';
     }
@@ -133,7 +162,8 @@
 
     const api = {
         UNCLOSED_SHIFT_MS, MIN_SHIFT_MS, PRESENCE_GAP_MS, HEALTH_RECHECK_MS,
-        isUnclosed, decideClock, canClockOutEarly, unclosedIns, pairShifts, shiftMs, clockStatus, isSchedule, scheduleOf, needsRealtimeGate, clockVerifyStatus, noFramesPatch
+        isUnclosed, decideClock, canClockOutEarly, unclosedIns, pairShifts, shiftMs, clockStatus, isSchedule, scheduleOf,
+        isRosterEntry, dayKey, shiftOn, needsRealtimeGate, clockVerifyStatus, noFramesPatch
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.TmsRules = api;

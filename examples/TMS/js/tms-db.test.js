@@ -142,3 +142,15 @@ test('own hours are saved with the profile and given to the clock decision', asy
     await db.updateEmployeeProfile('a', { name: 'Alice B', department: '', schedule: null });
     assert.strictEqual((await db.getAllEmployees()).find(e => e.id === 'a').schedule, null);
 });
+
+test('updateRosters merges days, clears them with null, and keeps the profile', async () => {
+    const db = await openDb();
+    const night = { workStart: '22:00', workEnd: '06:00' };
+    await db.updateRosters([{ id: 'a', days: { '2026-01-05': night, '2026-01-06': 'off' } }, { id: 'gone', days: { '2026-01-05': 'off' } }]);
+    await db.updateRosters([{ id: 'a', days: { '2026-01-06': null, '2026-01-07': 'off' } }]);
+    await db.updateEmployeeProfile('a', { name: 'Alice B', department: '', schedule: null });
+    const all = await db.getAllEmployees();
+    assert.strictEqual(all.length, 2);
+    assert.deepStrictEqual(all.find(e => e.id === 'a').roster, { '2026-01-05': night, '2026-01-07': 'off' });
+    assert.deepStrictEqual(all.find(e => e.id === 'b').roster, {});
+});

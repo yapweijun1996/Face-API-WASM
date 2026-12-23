@@ -110,7 +110,7 @@
             'bootOverlay', 'bootStatus', 'toast', 'updateBanner', 'reloadBtn',
             'clockVideo', 'clockOverlay', 'clockCard', 'clockHint', 'clockRefreshBtn', 'clockManualBtn', 'clockManualLabel', 'clockBtnRow',
             'empCountPill', 'langBtn', 'themeBtn',
-            'empList', 'empName', 'empDept', 'enrollBtn', 'empEmpty',
+            'empList', 'empName', 'empDept', 'empOwnHours', 'empHours', 'empWorkStart', 'empWorkEnd', 'enrollBtn', 'empEmpty',
             'enrollModal', 'enrollVideo', 'enrollOverlay', 'enrollBar', 'enrollText',
             'enrollThumbs', 'enrollCancel', 'enrollTitle',
             'appModal',
@@ -197,6 +197,10 @@
         I18N.apply();
         el.langBtn.textContent = I18N.other;
         I18N.onChange.push(onLangChange);
+        roster = TmsRoster.mount({
+            db: tmsDB, i18n: I18N, toast, getSettings: () => settings,
+            onChange: async () => { announceStaffChange(); await renderEmployees(); }
+        });
         wireUi();
         registerServiceWorker();
         if (settings.autoRetry) startAutoRetryPoll();   // 启用自动重试则开后台轮询
@@ -541,6 +545,8 @@
         el.empCountPill.textContent = I18N.t('emp_count', { n: employees.length });
         return employees;
     }
+
+    let roster = null;   // the weekly roster card
 
     // Staff added, edited or deleted here reaches other tabs without a reload. The write checks again anyway.
     const staffChannel = 'BroadcastChannel' in window ? new BroadcastChannel('tms-staff') : null;
@@ -1267,7 +1273,7 @@
             }, (last, stored) => {
                 const now = Date.now();
                 if (TmsRules.decideClock(last, now, manual, settings.clockCooldownMs) !== type) return null;
-                return { timestamp: now, status: TmsRules.clockStatus(type, now, last, TmsRules.scheduleOf(stored, settings)) };
+                return { timestamp: now, status: TmsRules.clockStatus(type, now, last, stored, settings) };
             });
         } catch (e) {
             // 写库失败：返回 false，由调用方回退该 track 的 hold 让其重试（不影响其他人）
@@ -1423,6 +1429,7 @@
                 id: data.id,
                 name: data.name,
                 department: el.empDept.value.trim(),
+                schedule: el.empOwnHours.checked ? enrollHours() : null,
                 descriptors: data.descriptors,
                 meanDescriptor: data.meanDescriptor,
                 photo,
@@ -1438,9 +1445,18 @@
         regManager.onError = (e) => { toast(I18N.t('enroll_fail', { msg: e.message }), 'err'); closeEnroll(); };
     }
 
+    const enrollHours = () => ({ workStart: el.empWorkStart.value, workEnd: el.empWorkEnd.value });
+
+    function showEnrollHours() {
+        el.empHours.hidden = !el.empOwnHours.checked;
+        el.empWorkStart.value = settings.workStart;
+        el.empWorkEnd.value = settings.workEnd;
+    }
+
     async function openEnroll() {
         const name = el.empName.value.trim();
         if (!name) { toast(I18N.t('need_name'), 'err'); return; }
+        if (el.empOwnHours.checked && !TmsRules.isSchedule(enrollHours())) { toast(I18N.t('own_hours_invalid'), 'err'); return; }
         const id = 'emp_' + Date.now().toString(36);
 
         el.enrollTitle.textContent = I18N.t('enroll_title', { name });
@@ -1470,12 +1486,15 @@
         if (regManager.getState() !== 'saved') regManager.cancel();
         el.empName.value = '';
         el.empDept.value = '';
+        el.empOwnHours.checked = false;
+        showEnrollHours();
     }
 
     async function renderEmployees() {
         const employees = await tmsDB.getAllEmployees();
         el.empList.innerHTML = '';
         el.empEmpty.style.display = employees.length ? 'none' : 'block';
+        roster.render(employees);
         employees.forEach(emp => {
             const row = document.createElement('div');
             row.className = 'emp-row';
@@ -1596,8 +1615,8 @@
                     name: 'own', type: 'checkbox', label: I18N.t('own_hours'), checked: hasOwn,
                     note: I18N.t('own_hours_note', { start: settings.workStart, end: settings.workEnd })
                 },
-                { name: 'workStart', type: 'time', label: I18N.t('work_start'), value: hours.workStart, when: 'own' },
-                { name: 'workEnd', type: 'time', label: I18N.t('work_end'), value: hours.workEnd, when: 'own' }
+                { name: 'workStart', type: 'time', label: I18N.t('work_start'), value: hours.workStart, when: v => v.own },
+                { name: 'workEnd', type: 'time', label: I18N.t('work_end'), value: hours.workEnd, when: v => v.own }
             ],
             validate: (values) => {
                 if (!values.name) {
@@ -2443,6 +2462,8 @@
             });
         }
         el.enrollBtn.addEventListener('click', openEnroll);
+        el.empOwnHours.addEventListener('change', showEnrollHours);
+        showEnrollHours();
         el.enrollCancel.addEventListener('click', closeEnroll);
         el.exportCsvBtn.addEventListener('click', exportCsv);
         el.clearRecordsBtn.addEventListener('click', async () => {

@@ -42,10 +42,14 @@
     const listOf = (check, max) => (v) => Array.isArray(v) && v.length <= max && v.every(check);
     const descriptor = (v) => Array.isArray(v) && v.length === 128 && v.every(x => num(x) && num(Math.fround(x)));
 
+    const hours = (v) => Rules.isSchedule(v) && Object.keys(v).length === 2;
+    const roster = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([day, entry]) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(day) && (entry === 'off' || hours(entry)));
+
     const EMPLOYEE = {
         required: { id: nonEmpty, name: text(2000), descriptors: listOf(descriptor, 500) },
         optional: {
-            department: text(2000), schedule: (v) => v === null || (Rules.isSchedule(v) && Object.keys(v).length === 2),
+            department: text(2000), schedule: (v) => v === null || hours(v), roster,
             meanDescriptor: (v) => v === null || descriptor(v),
             photo: (v) => v === null || isImage(v), capturedFrames: listOf(isImage, 500), enrolledAt: time
         }

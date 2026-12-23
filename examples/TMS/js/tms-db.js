@@ -8,7 +8,7 @@
  * - localStorage (tms_settings)：少量、扁平的用户偏好（匹配阈值、打卡冷却时间等）
  *
  * 两个 store：
- *   employees   { id, name, department, schedule, descriptors[][], meanDescriptor[], enrolledAt }
+ *   employees   { id, name, department, schedule, roster, descriptors[][], meanDescriptor[], enrolledAt }
  *   attendance  { recordId(auto), employeeId, employeeName, type:'in'|'out', timestamp }
  */
 
@@ -123,6 +123,7 @@ class TmsDB {
             name: emp.name != null ? String(emp.name) : String(emp.id),
             department: emp.department || '',
             schedule: emp.schedule || null,     // own hours { workStart, workEnd }; null = company schedule
+            roster: emp.roster || {},           // days that differ, see tms-roster.js
             descriptors: (emp.descriptors || []).map(toF32),
             meanDescriptor: emp.meanDescriptor ? toF32(emp.meanDescriptor) : null,
             photo: emp.photo || null,           // 注册时抓取的脸部缩略图（dataURL）
@@ -199,6 +200,26 @@ class TmsDB {
                 cur.continue();
             };
             tx.oncomplete = () => resolve(true);
+            tx.onabort = () => reject(tx.error || new Error('IDB transaction aborted'));
+        });
+    }
+
+    /** Merge roster days, all or nothing. changes: [{ id, days: { 'YYYY-MM-DD': entry | null } }]; null clears a day. */
+    async updateRosters(changes) {
+        await this.init();
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction(STORE_EMPLOYEES, 'readwrite');
+            const store = tx.objectStore(STORE_EMPLOYEES);
+            changes.forEach(({ id, days }) => {
+                const req = store.get(String(id));
+                req.onsuccess = () => {
+                    if (!req.result) return;      // deleted in another tab
+                    const roster = { ...req.result.roster };
+                    Object.entries(days).forEach(([key, entry]) => { if (entry) roster[key] = entry; else delete roster[key]; });
+                    store.put({ ...req.result, roster });
+                };
+            });
+            tx.oncomplete = () => resolve();
             tx.onabort = () => reject(tx.error || new Error('IDB transaction aborted'));
         });
     }

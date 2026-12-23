@@ -167,6 +167,16 @@ const TmsModal = (() => {
     function form(options = {}) {
         const formEl = document.createElement('form');
         formEl.className = 'modal-form';
+        const readValues = () => {
+            const values = {};
+            for (const input of formEl.elements) values[input.name] = input.type === 'checkbox' ? input.checked : input.value.trim();
+            return values;
+        };
+        const conditional = [];                  // fields with `when(values)` are shown only while it is true
+        const updateShown = () => {
+            const values = readValues();
+            conditional.forEach(({ wrap, when }) => { wrap.hidden = !when(values); });
+        };
         (options.fields || []).forEach((field, index) => {
             const wrap = document.createElement('div');
             wrap.className = 'field';
@@ -174,16 +184,17 @@ const TmsModal = (() => {
             const label = document.createElement('label');
             label.setAttribute('for', id);
             label.textContent = field.label || field.name || '';
-            const input = document.createElement('input');
+            const input = document.createElement(field.type === 'select' ? 'select' : 'input');
             input.id = id;
             input.name = field.name || id;
-            input.type = field.type || 'text';
+            if (field.type === 'select') input.append(...field.options.map(([value, text]) => new Option(text, value)));
+            else input.type = field.type || 'text';
             if (input.type === 'checkbox') {
                 input.className = 'switch';
                 input.checked = !!field.checked;
                 wrap.className = 'modal-toggle';
             } else input.value = field.value || '';
-            input.placeholder = field.placeholder || '';
+            if (field.placeholder) input.placeholder = field.placeholder;
             input.autocomplete = field.autocomplete || 'off';
             if (field.required) input.required = true;
             if (index === 0) input.autofocus = true;
@@ -197,13 +208,11 @@ const TmsModal = (() => {
                 wrap.append(note);
             }
             formEl.appendChild(wrap);
-            if (field.when) {                    // shown only while that checkbox is on
-                const toggle = formEl.elements[field.when];
-                const update = () => { wrap.hidden = !toggle.checked; };
-                toggle.addEventListener('change', update);
-                update();
-            }
+            if (field.when) conditional.push({ wrap, when: field.when });
         });
+
+        formEl.addEventListener('change', updateShown);
+        updateShown();
 
         let submitButton = null;
         formEl.addEventListener('submit', (e) => {
@@ -221,10 +230,7 @@ const TmsModal = (() => {
                     value: 'submit',
                     className: 'btn',
                     onClick: () => {
-                        const values = {};
-                        for (const input of formEl.querySelectorAll('input')) {
-                            values[input.name] = input.type === 'checkbox' ? input.checked : input.value.trim();
-                        }
+                        const values = readValues();
                         if (typeof options.validate === 'function') {
                             const ok = options.validate(values, formEl);
                             if (ok === false) return false;
