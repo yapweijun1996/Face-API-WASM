@@ -174,3 +174,21 @@ test('a shift starting or ending at midnight', () => {
     assert.strictEqual(left(midnight, at(5, 23, 50), at(6, 7)), 'early');
     assert.strictEqual(left(midnight, at(5, 23, 50), at(6, 8)), 'ontime');
 });
+
+test('own hours decide for that person, others follow the company schedule', () => {
+    const night = { schedule: { workStart: '22:00', workEnd: '06:00' } };
+    const own = R.scheduleOf(night, DAY);
+    assert.deepStrictEqual(own, { workStart: '22:00', workEnd: '06:00', graceMin: 10 });
+    assert.strictEqual(came(own, at(5, 22)), 'ontime');
+    assert.strictEqual(left(own, at(5, 22), at(6, 6)), 'ontime');
+    for (const emp of [null, {}, { schedule: null }, { schedule: { workStart: '22:00' } }]) {
+        assert.deepStrictEqual(R.scheduleOf(emp, DAY), DAY);
+    }
+});
+
+test('isSchedule needs two different valid times', () => {
+    assert.ok(R.isSchedule({ workStart: '22:00', workEnd: '06:00' }));
+    for (const s of [null, {}, { workStart: '', workEnd: '06:00' }, { workStart: '09:00', workEnd: '09:00' }, { workStart: '24:00', workEnd: '06:00' }]) {
+        assert.ok(!R.isSchedule(s), JSON.stringify(s));
+    }
+});

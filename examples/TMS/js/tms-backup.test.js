@@ -32,7 +32,7 @@ async function device() {
 
 const vector = (seed) => Float32Array.from({ length: 128 }, (_, i) => Math.sin(seed + i));
 const staff = (db, id, name) => db.saveEmployee({
-    id, name, department: 'Ops', descriptors: [vector(1), vector(2)], meanDescriptor: vector(3),
+    id, name, department: 'Ops', schedule: { workStart: '22:00', workEnd: '06:00' }, descriptors: [vector(1), vector(2)], meanDescriptor: vector(3),
     photo: IMG, capturedFrames: [IMG, IMG], enrolledAt: NOW - 100 * DAY
 });
 async function clock(db, employeeId, type, daysAgo, patch = {}) {
@@ -138,6 +138,8 @@ test('damaged, edited and hostile files are refused before anything is written',
             edit('employee', e => { e.photo = 'https://example.com/x.png'; }),
             edit('employee', e => { e.capturedFrames = ['data:image/svg+xml;base64,PHN2Zz4=']; }),
             edit('employee', e => { e.name = { toString: 1 }; }),
+            edit('employee', e => { e.schedule.workEnd = '<b>'; }),
+            edit('employee', e => { e.schedule.extra = 1; }),
             edit('record', r => { r.type = 'sideways'; }),
             edit('record', r => { r.status = '"><img src=x onerror=alert(1)>'; }),
             edit('record', r => { r.verifyStatus = 'x" onclick="a'; }),

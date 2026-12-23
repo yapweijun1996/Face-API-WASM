@@ -16,6 +16,7 @@
 (function (root) {
     'use strict';
 
+    const Rules = typeof module !== 'undefined' && module.exports ? require('./tms-rules.js') : root.TmsRules;
     const FORMAT = 'face-tms-backup';
     const VERSION = 1;
     const DAY_MS = 86400000;
@@ -44,7 +45,8 @@
     const EMPLOYEE = {
         required: { id: nonEmpty, name: text(2000), descriptors: listOf(descriptor, 500) },
         optional: {
-            department: text(2000), meanDescriptor: (v) => v === null || descriptor(v),
+            department: text(2000), schedule: (v) => v === null || (Rules.isSchedule(v) && Object.keys(v).length === 2),
+            meanDescriptor: (v) => v === null || descriptor(v),
             photo: (v) => v === null || isImage(v), capturedFrames: listOf(isImage, 500), enrolledAt: time
         }
     };

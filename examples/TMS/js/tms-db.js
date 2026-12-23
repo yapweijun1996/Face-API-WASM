@@ -8,7 +8,7 @@
  * - localStorage (tms_settings)：少量、扁平的用户偏好（匹配阈值、打卡冷却时间等）
  *
  * 两个 store：
- *   employees   { id, name, department, descriptors[][], meanDescriptor[], enrolledAt }
+ *   employees   { id, name, department, schedule, descriptors[][], meanDescriptor[], enrolledAt }
  *   attendance  { recordId(auto), employeeId, employeeName, type:'in'|'out', timestamp }
  */
 
@@ -122,6 +122,7 @@ class TmsDB {
             id: String(emp.id),
             name: emp.name != null ? String(emp.name) : String(emp.id),
             department: emp.department || '',
+            schedule: emp.schedule || null,     // own hours { workStart, workEnd }; null = company schedule
             descriptors: (emp.descriptors || []).map(toF32),
             meanDescriptor: emp.meanDescriptor ? toF32(emp.meanDescriptor) : null,
             photo: emp.photo || null,           // 注册时抓取的脸部缩略图（dataURL）
@@ -152,6 +153,7 @@ class TmsDB {
                 }
                 current.name = nextName;
                 current.department = nextDepartment;
+                if (patch.schedule !== undefined) current.schedule = patch.schedule;
                 updated = current;
                 store.put(current);
             };
@@ -237,7 +239,7 @@ class TmsDB {
 
     /**
      * A clock from the camera page: the write itself decides, so two tabs cannot both clock and a
-     * deleted person cannot be clocked. decide(lastRecord) is asked inside the same
+     * deleted person cannot be clocked. decide(lastRecord, employee) is asked inside the same
      * transaction and returns the fields that depend on it, or null to refuse.
      * @returns {{record}|{refused: 'gone'|'stale'}} resolved only once the transaction has committed
      */
@@ -254,7 +256,7 @@ class TmsDB {
                 data.employeeName = empReq.result.name;   // may have been renamed in another tab
                 const lastReq = attendance.index('employeeId').openCursor(IDBKeyRange.only(data.employeeId), 'prev');
                 lastReq.onsuccess = () => {
-                    const fields = decide(lastReq.result ? lastReq.result.value : null);
+                    const fields = decide(lastReq.result ? lastReq.result.value : null, empReq.result);
                     if (!fields) { result = { refused: 'stale' }; return; }
                     Object.assign(data, fields);
                     const addReq = attendance.add(data);

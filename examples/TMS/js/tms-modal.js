@@ -178,13 +178,31 @@ const TmsModal = (() => {
             input.id = id;
             input.name = field.name || id;
             input.type = field.type || 'text';
-            input.value = field.value || '';
+            if (input.type === 'checkbox') {
+                input.className = 'switch';
+                input.checked = !!field.checked;
+                wrap.className = 'modal-toggle';
+            } else input.value = field.value || '';
             input.placeholder = field.placeholder || '';
             input.autocomplete = field.autocomplete || 'off';
             if (field.required) input.required = true;
             if (index === 0) input.autofocus = true;
             wrap.append(label, input);
+            if (field.note) {
+                const note = document.createElement('div');
+                note.className = 'toggle-desc';
+                note.id = id + '_note';
+                note.textContent = field.note;
+                input.setAttribute('aria-describedby', note.id);
+                wrap.append(note);
+            }
             formEl.appendChild(wrap);
+            if (field.when) {                    // shown only while that checkbox is on
+                const toggle = formEl.elements[field.when];
+                const update = () => { wrap.hidden = !toggle.checked; };
+                toggle.addEventListener('change', update);
+                update();
+            }
         });
 
         let submitButton = null;
@@ -204,7 +222,9 @@ const TmsModal = (() => {
                     className: 'btn',
                     onClick: () => {
                         const values = {};
-                        for (const input of formEl.querySelectorAll('input')) values[input.name] = input.value.trim();
+                        for (const input of formEl.querySelectorAll('input')) {
+                            values[input.name] = input.type === 'checkbox' ? input.checked : input.value.trim();
+                        }
                         if (typeof options.validate === 'function') {
                             const ok = options.validate(values, formEl);
                             if (ok === false) return false;

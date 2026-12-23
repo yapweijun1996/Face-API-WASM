@@ -72,6 +72,14 @@
 
     const OVERTIME_AFTER_MIN = 30;
 
+    /** Usable own hours: two different HH:MM times. */
+    const isSchedule = (s) => !!s && [s.workStart, s.workEnd].every(v => /^([01]\d|2[0-3]):[0-5]\d$/.test(v))
+        && s.workStart !== s.workEnd;
+
+    /** The hours one employee is judged by: their own, or else the company's. The grace is shared. */
+    const scheduleOf = (emp, { workStart, workEnd, graceMin }) =>
+        ({ workStart, workEnd, ...(emp && isSchedule(emp.schedule) ? emp.schedule : {}), graceMin });
+
     /** The scheduled shift a clock-in belongs to: from halfway through the time off before it. */
     function scheduledShift(inTs, workStart, workEnd) {
         const [startMin, endMin] = [workStart, workEnd].map(hm => {
@@ -125,7 +133,7 @@
 
     const api = {
         UNCLOSED_SHIFT_MS, MIN_SHIFT_MS, PRESENCE_GAP_MS, HEALTH_RECHECK_MS,
-        isUnclosed, decideClock, canClockOutEarly, unclosedIns, pairShifts, shiftMs, clockStatus, needsRealtimeGate, clockVerifyStatus, noFramesPatch
+        isUnclosed, decideClock, canClockOutEarly, unclosedIns, pairShifts, shiftMs, clockStatus, isSchedule, scheduleOf, needsRealtimeGate, clockVerifyStatus, noFramesPatch
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.TmsRules = api;

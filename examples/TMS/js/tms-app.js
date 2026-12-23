@@ -1264,10 +1264,10 @@
                 }),
                 ...gp,
                 ...vp
-            }, last => {
+            }, (last, stored) => {
                 const now = Date.now();
                 if (TmsRules.decideClock(last, now, manual, settings.clockCooldownMs) !== type) return null;
-                return { timestamp: now, status: TmsRules.clockStatus(type, now, last, settings) };
+                return { timestamp: now, status: TmsRules.clockStatus(type, now, last, TmsRules.scheduleOf(stored, settings)) };
             });
         } catch (e) {
             // 写库失败：返回 false，由调用方回退该 track 的 hold 让其重试（不影响其他人）
@@ -1497,6 +1497,11 @@
                 date: new Date(emp.enrolledAt).toLocaleDateString()
             });
             info.append(n, m);
+            if (TmsRules.isSchedule(emp.schedule)) {
+                const own = document.createElement('div'); own.className = 'emp-meta';
+                own.textContent = I18N.t('own_hours_meta', { start: emp.schedule.workStart, end: emp.schedule.workEnd });
+                info.append(own);
+            }
 
             const actions = document.createElement('div');
             actions.className = 'emp-actions';
@@ -1579,16 +1584,28 @@
     }
 
     async function editEmployee(emp) {
+        const hasOwn = TmsRules.isSchedule(emp.schedule);
+        const hours = TmsRules.scheduleOf(emp, settings);
         const values = await TmsModal.form({
             title: I18N.t('edit_staff'),
             submitLabel: I18N.t('save'),
             fields: [
                 { name: 'name', label: I18N.t('label_name'), value: emp.name || '', placeholder: I18N.t('ph_name'), required: true },
-                { name: 'department', label: I18N.t('label_dept'), value: emp.department || '', placeholder: I18N.t('ph_dept') }
+                { name: 'department', label: I18N.t('label_dept'), value: emp.department || '', placeholder: I18N.t('ph_dept') },
+                {
+                    name: 'own', type: 'checkbox', label: I18N.t('own_hours'), checked: hasOwn,
+                    note: I18N.t('own_hours_note', { start: settings.workStart, end: settings.workEnd })
+                },
+                { name: 'workStart', type: 'time', label: I18N.t('work_start'), value: hours.workStart, when: 'own' },
+                { name: 'workEnd', type: 'time', label: I18N.t('work_end'), value: hours.workEnd, when: 'own' }
             ],
             validate: (values) => {
                 if (!values.name) {
                     toast(I18N.t('need_name'), 'err');
+                    return false;
+                }
+                if (values.own && !TmsRules.isSchedule(values)) {
+                    toast(I18N.t('own_hours_invalid'), 'err');
                     return false;
                 }
                 return true;
@@ -1597,9 +1614,11 @@
         if (!values) return;
         const name = values.name.trim();
         const department = values.department.trim();
-        if (name === (emp.name || '') && department === (emp.department || '')) return;
+        const schedule = values.own ? { workStart: values.workStart, workEnd: values.workEnd } : null;
+        const sameHours = JSON.stringify(schedule) === JSON.stringify(hasOwn ? emp.schedule : null);
+        if (name === (emp.name || '') && department === (emp.department || '') && sameHours) return;
         try {
-            await tmsDB.updateEmployeeProfile(emp.id, { name, department });
+            await tmsDB.updateEmployeeProfile(emp.id, { name, department, schedule });
             announceStaffChange();
             await reloadMatcher();
             await renderEmployees();

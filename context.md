@@ -1,7 +1,7 @@
 # Context
 
 Read this first. It holds what you cannot quickly learn from the code; follow the pointers for the rest.
-Last checked: 2026-12-23 (app 1.10.1).
+Last checked: 2026-12-23 (app 1.11.0).
 
 ## What this is
 
@@ -59,8 +59,9 @@ Liveness is the VLM path in `examples/TMS/` only.
 - TMS: a shift counts on its clock-in day. Deleting a person deletes their photos but keeps their records for payroll.
 - TMS: a new attendance field must be added to the lists in `tms-backup.js`, or a restore drops it.
 - TMS: the largest `recordId` of a person is their latest record; the clock relies on it.
-- Known limits, TMS: one schedule for all staff, so mixed day and night shifts get wrong late/early status; the
-  status is fixed when clocking, so earlier records keep theirs; photos of staff deleted before 1.10.0 are still stored; backup files are not encrypted and were not tried on a phone.
+- TMS: staff may have their own hours (`employee.schedule`); without them the company schedule applies.
+- Known limits, TMS: one fixed schedule per person, no rosters or rotating shifts; late/early status is fixed when
+  clocking, so earlier records keep theirs; photos of staff deleted before 1.10.0 are still stored; backup files are not encrypted and were not tried on a phone.
 
 ## Model test (2026-12-22)
 

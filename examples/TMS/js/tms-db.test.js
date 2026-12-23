@@ -129,3 +129,16 @@ test('deleteEmployee removes the person and their frames, keeps every record', a
     assert.strictEqual(byId.get(bob).verifyStatus, 'pending');
     assert.deepStrictEqual(await db.getFrames(bob), ['data:x']);
 });
+
+test('own hours are saved with the profile and given to the clock decision', async () => {
+    const db = await openDb();
+    const schedule = { workStart: '22:00', workEnd: '06:00' };
+    await db.updateEmployeeProfile('a', { name: 'Alice', department: '', schedule });
+    await db.updateEmployeeProfile('a', { name: 'Alice B', department: '' });   // not mentioned: kept
+    let seen;
+    await db.addClock({ employeeId: 'a', type: 'in' }, (last, stored) => { seen = stored.schedule; return { status: 'late' }; });
+    assert.deepStrictEqual(seen, schedule);
+    assert.strictEqual((await db.getAllAttendance())[0].status, 'late');
+    await db.updateEmployeeProfile('a', { name: 'Alice B', department: '', schedule: null });
+    assert.strictEqual((await db.getAllEmployees()).find(e => e.id === 'a').schedule, null);
+});
