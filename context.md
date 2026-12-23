@@ -1,7 +1,7 @@
 # Context
 
 Read this first. It holds what you cannot quickly learn from the code; follow the pointers for the rest.
-Last checked: 2026-12-22 (app 1.8.0).
+Last checked: 2026-12-23 (app 1.8.0).
 
 ## What this is
 
@@ -106,3 +106,31 @@ Still unverified:
 - Blur and darkness thresholds on real webcams (other face pages; test 26 has no such warning).
 - PWA update and offline.
 - No anti-spoofing: a photo of a photo passes.
+
+### What this OpenCV.js build has (4.14.0, checked 2026-12-23 in Node)
+
+- Present: `QRCodeDetector`, `barcode_BarcodeDetector`, `FaceDetectorYN`, `aruco_ArucoDetector`, `readNetFromONNX`,
+  `ORB`, `AKAZE`, `matchTemplate`, `grabCut`, `solvePnP`, `HOGDescriptor`, `CascadeClassifier`.
+- Absent: `BarcodeDetector` (only the `barcode_` name), `FaceRecognizerSF`, `SIFT`, `KalmanFilter`, `Stitcher`.
+  Look for a prefixed name before calling something missing.
+- `barcode_BarcodeDetector` read nothing from one clean generated EAN-13 in a first try; not investigated yet.
+
+### Lessons
+
+- Images above about 1024 px can run YuNet out of memory.
+- `js/core/SFace.js` does not export the crop size; test 26 uses 112.
+- Counting (test 6) separates objects from a background by contrast, with no trained model. A plain matte
+  background works; reflective metal, bins in frame or overlapping cartons give wrong counts.
+- A counting rule tuned on one image broke others twice (grey parts cut as shadow: 7 pencils counted as 14;
+  a panel rule broke a row of cartons). Re-run every earlier test image after a rule change.
+
+## Experiments outside this repo (2026-12-23)
+
+Local prototypes on the owner's Mac, not deployed. Figures are as reported by the agents that built them,
+on very few images; treat them as leads, not results.
+
+- Reading text with OpenCV `dnn` + PP-OCRv6 tiny (needs fixed-shape model copies): 31/31 key fields on a
+  sample purchase order; 16/16 bin labels found, 15 exact, on one shelf photo.
+- Stock-take page: QR scan, label reading, known item names to correct misreads, CSV/JSON export.
+- Cardboard boxes with D-FINE-S (runs on Transformers.js, not OpenCV): separates overlapping boxes that
+  contour counting cannot. Its Objects365 training data is academic-only: settle that before commercial use.

@@ -20,6 +20,16 @@ A high-performance, browser-based face recognition system built with [face-api.j
 
 ---
 
+## OpenCV.js Lab
+
+[`examples/opencv-lab/`](examples/opencv-lab/index.html) holds stand-alone test pages built on OpenCV.js 4.14.0,
+one per feature: document scanning and cropping, counting objects, image difference and template matching,
+QR and ArUco, camera and video, and face matching with YuNet + SFace (test 26). Photos stay in the browser.
+These are experiments, checked mostly on sample and synthetic images; see [`context.md`](context.md) for
+what is verified and what is not. Test 26 has no anti-spoofing: a photo of a photo passes.
+
+---
+
 ## Project Structure
 
 ```
@@ -60,6 +70,7 @@ Face-API-WASM/
 │   └── sface/                        # SFace int8 model, 9.4 MB, Apache 2.0
 │
 ├── examples/
+│   ├── opencv-lab/                # OpenCV.js test pages
 │   └── TMS/                          # Time & Attendance System example
 │       ├── js/tms-liveness.js        # VLM liveness detection (MiniCPM-V)
 │       ├── js/tms-app.js             # Main app logic
