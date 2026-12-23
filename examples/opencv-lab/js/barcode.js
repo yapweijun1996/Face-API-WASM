@@ -29,7 +29,7 @@ const ready = ZXingWASM.prepareZXingModule({
 });
 ready.then(() => {
     window.scanState.ready = true;
-    $('#file').disabled = false;
+    $('#start').disabled = $('#file').disabled = false;
     if (!stream) say('Ready. Start the camera or upload a photo.');
 }).catch((error) => {
     console.error(error);
@@ -118,7 +118,7 @@ function stopCamera(message) {
     stream = window.scanState.stream = null;
     video.srcObject = null;
     $('#stage').hidden = true;
-    $('#start').disabled = false;
+    $('#start').disabled = !window.scanState.ready;
     $('#stop').disabled = true;
     say(message || 'Camera is off.');
 }

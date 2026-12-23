@@ -289,6 +289,7 @@ Replace|替换|Gantikan|Thay thế|置き換える|교체
 🔄 Restarted! Capturing again...|🔄 已重新开始！正在重新采集...|🔄 Dimulakan semula! Menangkap semula...|🔄 Đã làm lại! Đang chụp lại...|🔄 やり直します！再撮影中...|🔄 다시 시작! 다시 촬영 중...
 Nobody is registered yet|还没有人注册|Belum ada sesiapa yang didaftarkan|Chưa có ai được đăng ký|まだ誰も登録されていません|아직 등록된 사람이 없습니다
 Register a face|注册人脸|Daftar wajah|Đăng ký khuôn mặt|顔を登録する|얼굴 등록하기
+This image could not be opened. Try a JPG or PNG.|无法打开此图片。请改用 JPG 或 PNG。|Imej ini tidak dapat dibuka. Cuba JPG atau PNG.|Không mở được ảnh này. Hãy thử JPG hoặc PNG.|この画像を開けません。JPG か PNG をお試しください。|이 이미지를 열 수 없습니다. JPG 또는 PNG를 사용하세요.
 Register a face, or upload a JSON file.|请注册人脸，或上传 JSON 文件。|Daftar wajah, atau muat naik fail JSON.|Hãy đăng ký khuôn mặt hoặc tải lên tệp JSON.|顔を登録するか、JSON ファイルを読み込んでください。|얼굴을 등록하거나 JSON 파일을 업로드하세요.
 `;
 
