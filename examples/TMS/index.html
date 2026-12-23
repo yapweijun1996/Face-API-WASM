@@ -253,6 +253,7 @@
     .cell-out { color: var(--out); font-weight: 600; }
     .cell-muted { color: var(--muted); }
     .status-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .status-badge.missing { border: 1px solid var(--out); color: var(--out); }
     .status-badge.late { background: color-mix(in oklch, var(--out) 18%, transparent); color: var(--out); }
     .status-badge.early { background: color-mix(in oklch, var(--warn) 22%, transparent); color: var(--warn); }
     .status-badge.overtime { background: color-mix(in oklch, var(--accent) 18%, transparent); color: var(--accent); }
@@ -475,6 +476,7 @@
     .clock-manual-btn { flex: 1; min-width: 0; padding: 14px; font-size: 16px; font-weight: 700; border: none; border-radius: 14px; color: var(--danger-ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
     .clock-manual-btn.in  { background: var(--in); }
     .clock-manual-btn.out { background: var(--out); }
+    .clock-manual-btn.out.early { background: transparent; border: 1px solid var(--out); color: var(--out); }
     .clock-manual-btn:active { transform: scale(.98); }
     .clock-refresh-btn { width: auto; padding: 10px 16px; font-size: 13px; }
 
@@ -925,6 +927,7 @@
 <script src="./js/tms-db.js"></script>
 <script src="./js/tms-tracker.js"></script>
 <script src="./js/tms-geometry.js"></script>
+<script src="./js/tms-rules.js"></script>
 <script src="./js/tms-liveness.js"></script>
 <script src="./js/tms-modal.js"></script>
 <script src="./js/tms-tabular.js"></script>

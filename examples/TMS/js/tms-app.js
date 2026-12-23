@@ -52,6 +52,7 @@
     //  - null：未初始化；非 null 且 .ready 表示 LM Studio 可达
     let liveness = null;
     let livenessInitPromise = null;   // 单飞，避免并发重复初始化
+    let livenessCheckedAt = 0;        // last health probe, to throttle re-checks while unreachable
     let gating = false;               // AI 核验进行中：暂停人脸检测（弹窗 + 纯等待，省资源）
     let clockEpoch = 0;               // 每次开/关摄像头 +1；核验回调据此判断是否仍属同一会话
     let frameRing = [];               // 滚动帧缓冲 [{t, url}]，按设置间隔缓存最近画面
@@ -62,8 +63,9 @@
     let loopHandle = null;
     let detecting = false;
 
-    // 打卡防抖：记录每个员工最近一次成功打卡时间，冷却期内忽略
-    const cooldown = new Map();
+    // Employees shown as "already clocked" while their face stays in view:
+    // employeeId -> { seen: performance.now(), armed: early clock-out requested }
+    const presence = new Map();
     // 手动打卡上下文：当前识别到的员工 + 已抓拍帧，供「立即打卡」按钮使用
     let pendingManualCtx = null;
     const weakMatchWarnedAt = new Map();   // employeeId -> 上次弱匹配告警时间（限流，避免逐帧刷屏）
@@ -274,35 +276,43 @@
     function ensureLiveness() {
         if (liveness && liveness.ready) return Promise.resolve(liveness);
         if (livenessInitPromise) return livenessInitPromise;
+        // Unreachable a moment ago: answer at once instead of making this clock-in wait again.
+        const since = Date.now() - livenessCheckedAt;
+        if (liveness && since >= 0 && since < TmsRules.HEALTH_RECHECK_MS) return Promise.resolve(liveness);
         if (typeof TmsLiveness === 'undefined') {
             toast(I18N.t('liveness_engine_fail', { msg: 'TmsLiveness not loaded' }), 'err');
             return Promise.resolve(null);
         }
-        livenessInitPromise = (async () => {
-            const eng = new TmsLiveness.VlmLiveness({
-                endpoint: settings.vlmEndpoint,
-                model: settings.vlmModel,
-                threshold: settings.livenessRealProb,
-                maxEdge: 512
-            });
+        const first = !liveness;
+        // Assigned before the await, so a settings change (which drops it) is not undone by this probe.
+        const eng = liveness || (liveness = new TmsLiveness.VlmLiveness({
+            endpoint: settings.vlmEndpoint,
+            model: settings.vlmModel,
+            threshold: settings.livenessRealProb,
+            maxEdge: 512
+        }));
+        const check = (async () => {
             const prevHint = el.clockHint ? el.clockHint.textContent : '';
             if (el.clockHint && appMode === 'clock') el.clockHint.textContent = I18N.t('liveness_loading');
             const ok = await eng.health();
-            liveness = eng;
             console.log('TMS VLM liveness:', { endpoint: eng.endpoint, model: eng.model, reachable: ok });
-            if (ok) toast(I18N.t('liveness_loaded', { caps: eng.model }), 'ok');
-            else toast(I18N.t('liveness_engine_fail', { msg: eng.endpoint }), 'err');
             if (el.clockHint && appMode === 'clock' && el.clockHint.textContent === I18N.t('liveness_loading')) {
                 el.clockHint.textContent = prevHint;
             }
-            return liveness;
+            if (liveness !== eng) return eng;   // settings changed meanwhile
+            livenessCheckedAt = Date.now();
+            if (ok) toast(I18N.t('liveness_loaded', { caps: eng.model }), 'ok');
+            else if (first) toast(I18N.t('liveness_engine_fail', { msg: eng.endpoint }), 'err');
+            return eng;
         })().catch((e) => {
             console.error('TMS VLM liveness init failed', e);
             toast(I18N.t('liveness_engine_fail', { msg: e.message }), 'err');
-            livenessInitPromise = null;   // 允许下次重试
             return null;
+        }).finally(() => {
+            if (livenessInitPromise === check) livenessInitPromise = null;   // 允许下次重试
         });
-        return livenessInitPromise;
+        livenessInitPromise = check;
+        return check;
     }
 
     /** 重置某 track 的活体读数（人脸框上的「真人置信度」，核验闸成功后写回）。 */
@@ -458,8 +468,9 @@
         stopCameraStream();          // 关摄像头：核验期间不占相机、省资源 + 隐私（LED 灭）
         const kb = (frames && frames.length) ? Math.round(frames.reduce((a, f) => a + f.length, 0) / 1024) : 0;
         console.log('TMS VLM send:', { frames: frames ? frames.length : 0, reviewMode: currentVlmReviewMode(), approxKB: kb, maxEdge: VLM_FRAME_MAXEDGE, quality: VLM_FRAME_QUALITY });
+        let eng = null;
         try {
-            const eng = await ensureLiveness();
+            eng = await ensureLiveness();
             if (!alive()) return;
             // 不可达 / 无客户端 / 无帧可送 → fail-open：照常打卡 + 提示核验不可用
             if (!eng || !eng.ready || !frames || !frames.length) {
@@ -484,6 +495,7 @@
         } catch (e) {
             // 核验异常（超时/解析失败）→ fail-open：照常打卡，记录原因
             console.warn('TMS VLM gate error, fail-open:', e.message);
+            if (eng) { eng.ready = false; livenessCheckedAt = 0; }   // probe health again next time
             if (alive()) {
                 await doClock(emp, action, box, frames, track && track.data ? track.data.geometryResult : null);
                 showLivenessResult('error', null);
@@ -522,7 +534,6 @@
         empPhotos = new Map(employees.map(e => [e.id, e.photo]));
         // 清理已删除员工残留的冷却记录，避免随增删循环无限增长
         // （hold 状态现在挂在 track 上，随人脸离开自动淘汰，无需在此清理）
-        for (const id of [...cooldown.keys()]) if (!empPhotos.has(id)) cooldown.delete(id);
         for (const id of [...weakMatchWarnedAt.keys()]) if (!empPhotos.has(id)) weakMatchWarnedAt.delete(id);
         el.empCountPill.textContent = I18N.t('emp_count', { n: employees.length });
         return employees;
@@ -578,6 +589,7 @@
         lastPrimaryId = null;
         frameRing = [];
         lastFrameCapAt = 0;
+        presence.forEach(p => { p.seen = performance.now(); });   // the camera was off; nobody "left"
         return true;
     }
 
@@ -858,6 +870,8 @@
         d.livePassed = false;
         d.phase = 'hold';
         d.framingKey = '';
+        d.held = null;
+        d.armed = false;
         d.geometryBuffer = [];
         d.geometryResult = null;
         resetLiveness(d);
@@ -880,6 +894,8 @@
         d.livePassed = !settings.liveness;
         d.phase = 'capturing';
         d.framingKey = '';
+        d.held = null;
+        d.armed = false;
         d.geometryBuffer = [];
         d.geometryResult = null;
         resetLiveness(d);
@@ -994,6 +1010,42 @@
             }
 
             updateTrackGeometry(track, det, now);
+            d.lastBox = box;   // 供手动打卡按钮使用
+
+            // The stored last record decides, so reload / Refresh / another tab cannot reset the limits.
+            const last = await tmsDB.getLastAttendance(emp.id);
+            const auto = TmsRules.decideClock(last, Date.now(), false, settings.clockCooldownMs);
+            const manual = TmsRules.decideClock(last, Date.now(), true, settings.clockCooldownMs);
+            let seen = presence.get(emp.id);
+            if (!last || (seen && now - seen.seen > TmsRules.PRESENCE_GAP_MS)) seen = null;
+            if (!seen && auto === 'wait') seen = { armed: false };
+            if (seen) {
+                seen.seen = now;
+                if (manual !== 'out') seen.armed = false;
+                presence.set(emp.id, seen);
+            } else {
+                presence.delete(emp.id);
+            }
+
+            // Already clocked and still in view: no new round unless an early clock-out was requested.
+            if (seen && !seen.armed) {
+                d.phase = 'done';
+                d.livePassed = true;
+                d.action = last.type;
+                d.captureFrames = [];
+                d.captureDone = false;
+                d.held = {
+                    type: last.type,
+                    at: last.timestamp,
+                    canOut: TmsRules.canClockOutEarly(last, Date.now(), settings.clockCooldownMs),
+                    early: Math.abs(Date.now() - last.timestamp) < TmsRules.MIN_SHIFT_MS
+                };
+                drawList.push({ box, match: { emp, confidence: d.confidence }, hold: d });
+                matchedFaces.push({ track, emp, confidence: d.confidence, box });
+                continue;
+            }
+            d.held = null;
+            d.armed = !!seen;
 
             const framing = assessFaceFraming(box, activeVideo.videoWidth, activeVideo.videoHeight);
             if (!framing.ok) {
@@ -1007,30 +1059,15 @@
                 continue;
             }
             d.framingKey = '';
-            d.lastBox = box;   // 供手动打卡按钮使用
 
-            if (d.phase !== 'done' && d.phase !== 'verifying') d.phase = 'capturing';
+            if (d.phase !== 'verifying') d.phase = 'capturing';
 
             drawList.push({ box, match: { emp, confidence: d.confidence }, hold: d });
             matchedFaces.push({ track, emp, confidence: d.confidence, box });
 
-            // 冷却中：该员工刚打过卡 → 这张脸保持 done 展示 ✓（哪怕是另一张脸/另一个 track）
-            const last = cooldown.get(emp.id);
-            if (last && Date.now() - last < settings.clockCooldownMs) {
-                d.phase = 'done'; d.livePassed = true;
-                if (d.action == null) d.action = 'in';
-                continue;
-            }
-            // 这张脸已完成本轮打卡；冷却刚到期 → 重置状态，下帧开启新一轮
-            if (d.phase === 'done') {
-                resetTrackLock(d, now);
-                continue;
-            }
-
-            // 首次：决定本次是上班还是下班
-            if (d.action == null) {
-                const lastRec = await tmsDB.getLastAttendance(emp.id);
-                d.action = lastRec && lastRec.type === 'in' ? 'out' : 'in';
+            const action = seen ? 'out' : auto;
+            if (d.action !== action) {
+                d.action = action;
                 d.startTs = now;
             }
 
@@ -1040,19 +1077,18 @@
 
             // 每个 track 自己按设置攒满 N 张后才允许写记录。
             if (captureDone) {
-                // 同帧/冷却双重去重：同一员工被两张脸同时拍到时只触发一次
-                const c = cooldown.get(emp.id);
-                const inCooldown = c && Date.now() - c < settings.clockCooldownMs;
-                if (inCooldown || clockedThisFrame.has(emp.id)) { d.phase = 'done'; continue; }
+                // 同帧去重：同一员工被两张脸同时拍到时只触发一次
+                if (clockedThisFrame.has(emp.id)) { d.phase = 'done'; continue; }
                 const captured = d.captureFrames.map(f => f.url).filter(Boolean);
                 if (captured.length < vlmFrameCount()) { d.phase = 'capturing'; continue; }
 
                 // 实时核验模式：阻塞送审（打卡时弹窗等 AI，慢但当场拦截）
-                if (settings.liveness && settings.livenessMode === 'realtime') {
+                if (TmsRules.needsRealtimeGate(settings)) {
                     // 已有一次核验在进行（同帧另一张脸刚触发）→ 本帧此脸不再触发
                     if (gating) { d.phase = 'verifying'; continue; }
                     clockedThisFrame.add(emp.id);
                     d.phase = 'verifying';
+                    if (seen) seen.armed = false;   // one request, one attempt
                     startLivenessGate(emp, d.action, captured, box, track);   // fire-and-forget；gating 接管
                     continue;
                 }
@@ -1099,7 +1135,9 @@
 
     function renderClockStatus(emp, confidence, phase, hs) {
         const captureCount = hs && Array.isArray(hs.captureFrames) ? hs.captureFrames.length : 0;
-        const key = emp.id + ':' + phase + ':' + captureCount + ':' + (hs && hs.framingKey ? hs.framingKey : '');
+        const held = phase === 'done' && hs ? hs.held : null;
+        const key = emp.id + ':' + phase + ':' + captureCount + ':' + (hs && hs.framingKey ? hs.framingKey : '') +
+            (held ? ':' + held.type + ':' + held.at + ':' + held.canOut + ':' + held.early : '');
         if (key === lastClockKey) return;
         lastClockKey = key;
 
@@ -1109,7 +1147,8 @@
         const cls = phase === 'done' ? 'ok' : (action === 'in' ? 'in' : 'out');
 
         let sub;
-        if (phase === 'done') sub = I18N.t('clock_recorded', { c: confidence.toFixed(0) });
+        if (held) sub = I18N.t(held.type === 'in' ? 'clocked_in_at' : 'clocked_out_at', { t: shortTime(held.at) });
+        else if (phase === 'done') sub = I18N.t('clock_recorded', { c: confidence.toFixed(0) });
         else if (livenessPhaseKey(phase)) sub = I18N.t(livenessPhaseKey(phase));
         else if (phase === 'framing') sub = I18N.t((hs && hs.framingKey) || 'face_frame_center');
         else if (phase === 'capturing') {
@@ -1131,17 +1170,24 @@
         el.clockCard.className = 'clock-card show';
         el.clockHint.textContent = '';
 
-        // 手动打卡按钮：识别到员工且尚未完成时显示（冷却/done 态隐藏）
-        if (el.clockManualBtn && el.clockManualLabel && hs && hs.action && phase !== 'done') {
+        // Manual button: skip the hold, or clock out early when already clocked in.
+        // Skipping is not offered in realtime AI mode: the clock must go through the gate.
+        const earlyOut = !!(held && held.canOut);
+        const skipHold = !!(hs && hs.action && phase !== 'done' && !hs.armed && !TmsRules.needsRealtimeGate(settings));
+        if (el.clockManualBtn && el.clockManualLabel && (earlyOut || skipHold)) {
+            const next = earlyOut ? 'out' : hs.action;
             pendingManualCtx = {
                 emp,
-                action: hs.action,
+                action: next,
+                earlyOut,
                 frames: Array.isArray(hs.captureFrames) ? hs.captureFrames.map(f => f.url).filter(Boolean) : [],
                 box: hs.lastBox || null,
                 geometry: hs.geometryResult || null
             };
-            el.clockManualBtn.className = 'clock-manual-btn ' + (hs.action === 'in' ? 'in' : 'out');
-            el.clockManualLabel.textContent = I18N.t(hs.action === 'in' ? 'clock_manual_in' : 'clock_manual_out');
+            const label = next === 'in' ? 'clock_manual_in'
+                : (earlyOut && held.early ? 'clock_manual_out_early' : 'clock_manual_out');
+            el.clockManualBtn.className = 'clock-manual-btn ' + next + (earlyOut && held.early ? ' early' : '');
+            el.clockManualLabel.textContent = I18N.t(label);
             el.clockManualBtn.style.display = '';
         } else if (el.clockManualBtn) {
             el.clockManualBtn.style.display = 'none';
@@ -1170,6 +1216,8 @@
         return wrap;
     }
 
+    const shortTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
     // 根据排班计算打卡状态：迟到 / 早退 / 加班 / 正常
     function parseHM(s) { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); }
     function computeStatus(type, ts) {
@@ -1187,11 +1235,9 @@
     async function doClock(emp, type, box, frames, geometry, vlmVerdict) {
         lastClockKey = null;
         const status = computeStatus(type, Date.now());
-        // 抓拍帧用于记录预览；只有延迟 AI 核验开启时才标记 pending，待 HR 事后批量送 AI。
+        // 抓拍帧用于记录预览；AI 开启但无结论的打卡标记 pending，待 HR 事后批量送 AI。
         const hasFrames = Array.isArray(frames) && frames.length > 0;
-        const needsDeferredVerify = hasFrames && settings.liveness && settings.livenessMode !== 'realtime';
         const gp = geometryPatch(geometry);
-        const geometryNeedsReview = settings.liveness && gp.geometrySuspect;
         const vp = vlmVerdict ? {
             verifyConfidence: vlmVerdict.confidence,
             verifyReason: vlmVerdict.reason || '',
@@ -1212,7 +1258,9 @@
             saved = await tmsDB.addAttendance({
                 employeeId: emp.id, employeeName: emp.name, type, status,
                 hasFrames,
-                verifyStatus: needsDeferredVerify ? 'pending' : (geometryNeedsReview ? 'suspect' : (vlmVerdict ? 'real' : 'none')),
+                verifyStatus: TmsRules.clockVerifyStatus({
+                    aiOn: !!settings.liveness, hasVerdict: !!vlmVerdict, hasFrames, geometrySuspect: gp.geometrySuspect
+                }),
                 ...gp,
                 ...vp
             });
@@ -1226,7 +1274,6 @@
             try { await tmsDB.saveFrames(saved.recordId, frames); }
             catch (e) { console.warn('TMS: saveFrames failed', e.message); }
         }
-        cooldown.set(emp.id, Date.now());
         // 从这张脸的位置迸发庆祝粒子（坐标翻转对齐镜像视频）
         if (box && el.clockOverlay) {
             spawnCelebration(mirrorX(el.clockOverlay.width, box.x, box.width / 2), box.y + box.height / 2, type);
@@ -1588,12 +1635,20 @@
                 key: 'type',
                 value: r => r.type === 'in' ? I18N.t('type_in') : I18N.t('type_out'),
                 sortValue: r => r.type,
+                filterValue: r => (r.type === 'in' ? I18N.t('type_in') : I18N.t('type_out')) +
+                    (r.missingOut ? ' ' + I18N.t('missing_clock_out') : ''),
                 render: (r, td) => {
                     td.className = r.type === 'in' ? 'cell-in' : 'cell-out';
                     td.innerHTML = icon('dot') + ' ';
                     const span = document.createElement('span');
                     span.textContent = r.type === 'in' ? I18N.t('type_in') : I18N.t('type_out');
                     td.appendChild(span);
+                    if (r.missingOut) {   // in this column because narrow screens hide "status"
+                        const flag = document.createElement('span');
+                        flag.className = 'status-badge missing';
+                        flag.textContent = I18N.t('missing_clock_out');
+                        td.append(document.createElement('br'), flag);
+                    }
                 }
             },
             {
@@ -1640,8 +1695,16 @@
         ];
     }
 
-    async function renderRecords() {
+    /** Stored records plus the derived missing clock-out flag (never written back). */
+    async function loadRecords() {
         const recs = await tmsDB.getAllAttendance();
+        const missing = TmsRules.unclosedIns(recs, Date.now());
+        recs.forEach(r => { r.missingOut = missing.has(r.recordId); });
+        return recs;
+    }
+
+    async function renderRecords() {
+        const recs = await loadRecords();
         ensureRecordsTable().setData(recs);
         el.recordsSummary.textContent = summarizeHours(recs);
         updateFilterChips();   // 数据变了 → 刷新快捷筛选条计数 + 重试按钮可见性
@@ -1743,6 +1806,7 @@
                         r.verifyFrameIntervalMs !== currentFrameIntervalMs))));
         if (!queue.length) { toast(I18N.t('verify_none_pending'), 'ok'); return; }
 
+        livenessCheckedAt = 0;   // HR asked: probe now, even if it was unreachable a moment ago
         const eng = await ensureLiveness();
         if (!eng || !eng.ready) { toast(I18N.t('verify_engine_off'), 'err'); return; }
 
@@ -1762,7 +1826,7 @@
             const storedFrames = await tmsDB.getFrames(r.recordId);
             const frames = storedFrames && storedFrames.length ? storedFrames.slice(0, currentFrameCount) : [];
             if (!frames.length) {                // 没帧可核验；强制重跑时跳过，避免覆盖旧状态
-                if (!forceAll) await tmsDB.updateAttendanceVerify(r.recordId, { verifyStatus: 'none', hasFrames: false });
+                if (!forceAll) await tmsDB.updateAttendanceVerify(r.recordId, TmsRules.noFramesPatch(r.verifyStatus));
                 done++; continue;
             }
             try {
@@ -2093,8 +2157,12 @@
                 let e = byEmp.get(r.employeeId);
                 if (!e) { e = { name: r.employeeName, openIn: null, ms: 0 }; byEmp.set(r.employeeId, e); }
                 if (r.type === 'in') e.openIn = r.timestamp;
-                else if (r.type === 'out' && e.openIn != null) { e.ms += r.timestamp - e.openIn; e.openIn = null; }
+                else if (r.type === 'out' && e.openIn != null) {
+                    if (!TmsRules.isUnclosed(e.openIn, r.timestamp)) e.ms += r.timestamp - e.openIn;
+                    e.openIn = null;
+                }
             });
+        byEmp.forEach(e => { if (e.openIn != null && TmsRules.isUnclosed(e.openIn, Date.now())) e.openIn = null; });
         return byEmp;
     }
 
@@ -2111,10 +2179,10 @@
 
     async function exportCsv() {
         const table = ensureRecordsTable();
-        if (!table.data.length) table.setData(await tmsDB.getAllAttendance());
+        if (!table.data.length) table.setData(await loadRecords());
         const recs = table.exportRows();
         if (!recs.length) { toast(I18N.t('no_records'), 'err'); return; }
-        const rows = [['employeeId', 'employeeName', 'type', 'datetime', 'status', 'verification', 'ai_confidence', 'ai_reason', 'attack_type', 'spoof_cues', 'uncertain', 'verify_version', 'verify_mode', 'verify_frame_count', 'verify_frame_target_count', 'verify_frame_interval_ms', 'geometry_score', 'geometry_reason']];
+        const rows = [['employeeId', 'employeeName', 'type', 'datetime', 'status', 'verification', 'ai_confidence', 'ai_reason', 'attack_type', 'spoof_cues', 'uncertain', 'verify_version', 'verify_mode', 'verify_frame_count', 'verify_frame_target_count', 'verify_frame_interval_ms', 'geometry_score', 'geometry_reason', 'missing_clock_out']];
         recs.forEach(r => {
             rows.push([
                 r.employeeId,
@@ -2135,7 +2203,8 @@
                 r.verifyFrameTargetCount != null ? r.verifyFrameTargetCount : '',
                 r.verifyFrameIntervalMs != null ? r.verifyFrameIntervalMs : '',
                 r.geometryScore != null ? Number(r.geometryScore).toFixed(3) : '',
-                r.geometryReason || ''
+                r.geometryReason || '',
+                r.missingOut ? 'true' : 'false'
             ]);
         });
         const csv = rows.map(r => r.map(csvCell).join(',')).join('\n');
@@ -2209,7 +2278,7 @@
         // 当前在岗：每个员工最近一条记录为 in
         const latestByEmp = new Map();
         recs.forEach(r => { if (!latestByEmp.has(r.employeeId)) latestByEmp.set(r.employeeId, r); });
-        const inNow = [...latestByEmp.values()].filter(r => r.type === 'in');
+        const inNow = [...latestByEmp.values()].filter(r => r.type === 'in' && !TmsRules.isUnclosed(r.timestamp, Date.now()));
 
         // 今日迟到
         const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -2524,11 +2593,10 @@
 
         el.empName.addEventListener('keydown', (e) => { if (e.key === 'Enter') openEnroll(); });
 
-        // 刷新摄像头：清空冷却 + 重置追踪器 + 重启流（等同于重进打卡页，但不清数据库）
+        // 刷新摄像头：重置追踪器 + 重启流（等同于重进打卡页，但不清数据库）
         if (el.clockRefreshBtn) {
             el.clockRefreshBtn.addEventListener('click', async () => {
                 if (appMode !== 'clock') return;
-                cooldown.clear();
                 stopCamera();
                 lastClockKey = null;
                 pendingManualCtx = null;
@@ -2547,10 +2615,21 @@
         // 手动打卡：使用当前已识别的员工 + 已抓帧，跳过 hold 等待
         if (el.clockManualBtn) {
             el.clockManualBtn.addEventListener('click', async () => {
-                if (!pendingManualCtx) return;
+                if (!pendingManualCtx || gating) return;
                 const ctx = pendingManualCtx;
                 pendingManualCtx = null;
                 el.clockManualBtn.style.display = 'none';
+                lastClockKey = null;
+                if (ctx.earlyOut) {
+                    // Arm the face: the normal capture (and AI gate) runs, then records the "out".
+                    const seen = presence.get(ctx.emp.id);
+                    if (seen) seen.armed = true;
+                    return;
+                }
+                // A stale button must not bypass the gate or repeat a clock made elsewhere.
+                if (TmsRules.needsRealtimeGate(settings)) return;
+                const last = await tmsDB.getLastAttendance(ctx.emp.id);
+                if (TmsRules.decideClock(last, Date.now(), true, settings.clockCooldownMs) !== ctx.action) return;
                 await doClock(ctx.emp, ctx.action, ctx.box, ctx.frames, ctx.geometry);
             });
         }

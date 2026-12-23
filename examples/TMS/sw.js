@@ -26,6 +26,7 @@ const APP_SHELL = [
     './js/tms-db.js',
     './js/tms-tracker.js',
     './js/tms-geometry.js',
+    './js/tms-rules.js',
     './js/tms-liveness.js',
     './js/tms-modal.js',
     './js/tms-tabular.js',
