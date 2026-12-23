@@ -95,7 +95,14 @@ function errorText(error) {
 async function readImage(file) {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    const canvas = makeCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale), '#fff');
+    const width = Math.round(bitmap.width * scale);
+    const height = Math.round(bitmap.height * scale);
+    if (Math.min(width, height) < 8) {
+        bitmap.close();
+        // `plain` marks a message that is fit to show as it is.
+        throw Object.assign(new Error('This image is too small or too thin. Use one at least 8 pixels on each side.'), { plain: true });
+    }
+    const canvas = makeCanvas(width, height, '#fff');
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     bitmap.close();
     return canvas;
@@ -245,7 +252,7 @@ function lab(config) {
                 await process();
             } catch (error) {
                 console.warn(error);
-                status.textContent = 'Could not read this image. Try a JPG or PNG.';
+                status.textContent = error.plain ? error.message : 'Could not read this image. Try a JPG or PNG.';
             }
             input.value = '';
         };
@@ -309,7 +316,7 @@ function lab(config) {
     loadOpenCv('./js/lib/opencv.js').then(() => {
         state.ready = true;
         status.className = '';
-        status.textContent = 'Ready. Try a sample or upload your own.';
+        status.textContent = config.samples.length ? 'Ready. Try a sample or upload your own.' : 'Ready. Upload your own.';
         document.querySelectorAll('#app button, #app input').forEach((node) => { node.disabled = false; });
     }).catch((error) => {
         console.error(error);

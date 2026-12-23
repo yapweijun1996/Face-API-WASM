@@ -710,6 +710,7 @@
                     updateUserList([]);
                     FaceUsers.showNobodyRegistered(userList);
                     setStatus('Register a face, or upload a JSON file.');
+                    showDropzone();
                 }
             } catch (error) {
                 setStatus('Failed to load from IndexedDB: ' + error.message, 'error');
@@ -743,8 +744,9 @@
             event.target.value = '';
         }
 
+        // Offered only while there is somebody to compare with.
         function showDropzone() {
-            dropzone.classList.remove('hidden');
+            dropzone.classList.toggle('hidden', !faceMatcher.isReady());
         }
 
         // ========== Face API ==========
@@ -850,7 +852,13 @@
 
         // ========== Multi-Image Processing ==========
         async function handleMultipleImages(files) {
-            if (!files || files.length === 0) return;
+            // An empty type (e.g. HEIC on some systems) still gets a card, which then says it cannot be opened.
+            const images = [...(files || [])].filter((file) => !file.type || file.type.startsWith('image/'));
+            if (images.length === 0) return;
+            if (!faceMatcher.isReady()) {
+                setStatus('Please load user data first', 'error');
+                return;
+            }
 
             // Show results UI
             dropzone.classList.add('hidden');
@@ -858,12 +866,10 @@
             statsSummary.classList.remove('hidden');
             imageControls.classList.remove('hidden');
 
-            setStatus(`Processing ${files.length} image(s)...`);
+            setStatus(`Processing ${images.length} image(s)...`);
 
             // Process each file
-            for (const file of files) {
-                if (!file.type.startsWith('image/')) continue;
-
+            for (const file of images) {
                 processedCount.total++;
                 updateStats();
 
@@ -1148,8 +1154,32 @@
             const resultConfidence = card.querySelector('.result-confidence');
 
             return new Promise((resolve) => {
+                const finish = () => {
+                    updateStats();
+                    setStatus(`Processed ${processedCount.matched + processedCount.unknown} / ${processedCount.total}`, 'success');
+                    resolve();
+                };
+                // A failed image is counted as unknown, so the batch still adds up.
+                const fail = (error, message) => {
+                    console.error('Error processing:', file.name, error);
+                    loadingOverlay.style.display = 'none';
+                    resultInfo.style.display = 'block';
+                    card.classList.remove('processing');
+                    card.classList.add('no-match');
+                    resultName.textContent = 'Error';
+                    resultConfidence.textContent = message;
+                    processedCount.unknown++;
+                    finish();
+                };
+                const unreadable = (error) => {
+                    img.style.visibility = 'hidden';   // no broken-image icon
+                    fail(error, 'This image could not be opened. Try a JPG or PNG.');
+                };
+
                 const reader = new FileReader();
+                reader.onerror = () => unreadable(reader.error);
                 reader.onload = async (e) => {
+                    img.onerror = () => unreadable('decode failed');
                     img.src = e.target.result;
 
                     img.onload = async () => {
@@ -1223,22 +1253,10 @@
                                 }
                             }
 
-                            updateStats();
-                            setStatus(`Processed ${processedCount.matched + processedCount.unknown} / ${processedCount.total}`, 'success');
-
+                            finish();
                         } catch (error) {
-                            console.error('Error processing:', file.name, error);
-                            loadingOverlay.style.display = 'none';
-                            resultInfo.style.display = 'block';
-                            card.classList.remove('processing');
-                            card.classList.add('no-match');
-                            resultName.textContent = 'Error';
-                            resultConfidence.textContent = error.message;
-                            processedCount.unknown++;
-                            updateStats();
+                            fail(error, error.message || String(error));
                         }
-
-                        resolve();
                     };
                 };
                 reader.readAsDataURL(file);
@@ -1250,10 +1268,11 @@
             resultsGrid.classList.add('hidden');
             statsSummary.classList.add('hidden');
             imageControls.classList.add('hidden');
-            dropzone.classList.remove('hidden');
+            showDropzone();
             processedCount = { total: 0, matched: 0, unknown: 0 };
             updateStats();
-            setStatus('Upload images to verify.', 'success');
+            if (faceMatcher.isReady()) setStatus('Upload images to verify.', 'success');
+            else setStatus('Register a face, or upload a JSON file.');
         }
 
         // ========== Event Listeners ==========

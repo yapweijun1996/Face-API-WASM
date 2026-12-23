@@ -28,6 +28,7 @@ function sampleFrame(canvas, t) {
  * config.create    (params, box) => { step(video|canvas, frameCanvas) => { canvas, text, data }, dispose() }
  */
 function videoLab(config) {
+    const HIDDEN = 'Camera stopped because the page was hidden.';
     const state = window.labState = { ready: false, frames: 0 };
     const frame = makeCanvas(480, 360);
     const output = makeCanvas(480, 360);
@@ -134,11 +135,15 @@ function videoLab(config) {
                 const media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
                 if (mine !== generation) { media.getTracks().forEach((track) => track.stop()); return; }
                 stream = state.stream = media;
+                if (document.hidden) { stop(HIDDEN); return; }
+                media.getVideoTracks()[0].onended = () => { if (mine === generation) stop('The camera was disconnected.'); };
                 video.srcObject = stream;
                 await video.play();
+                if (mine !== generation) return;
                 size(video.videoWidth, video.videoHeight);
                 begin('camera');
             } catch (error) {
+                if (mine !== generation) return;
                 console.warn(error);
                 stop('Camera not available or permission refused.');
             }
@@ -146,18 +151,22 @@ function videoLab(config) {
     }, 'Start camera');
     const file = el('input', { type: 'file', accept: 'video/*', disabled: true, id: 'file0' });
     file.onchange = async () => {
-        if (!file.files[0]) return;
+        const chosen = file.files[0];
+        if (!chosen) return;
+        file.value = '';
         stop('Opening video...');
+        const mine = generation;
         try {
-            video.src = URL.createObjectURL(file.files[0]);
+            video.src = URL.createObjectURL(chosen);
             await video.play();
+            if (mine !== generation) return;
             size(video.videoWidth, video.videoHeight);
             begin('file');
         } catch (error) {
+            if (mine !== generation) return;
             console.warn(error);
             stop('This browser cannot play that video. Try an MP4 (H.264) or WebM.');
         }
-        file.value = '';
     };
     const stopButton = el('button', { type: 'button', disabled: true, onclick: () => stop('Stopped. The camera is off.') }, 'Stop');
     bar.append(sampleButton, cameraButton, el('label', { className: 'pick' }, 'Upload video', file), stopButton);
@@ -170,7 +179,7 @@ function videoLab(config) {
     $('#app').append(panel, bar, status, reading, el('div', { className: 'views one' }, el('figure', {}, el('figcaption', {}, 'Output'), output)));
 
     addEventListener('pagehide', () => stop());
-    document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'camera') stop('Camera stopped because the page was hidden.'); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stop(HIDDEN); });
 
     loadOpenCv('./js/lib/opencv.js').then(() => {
         state.ready = true;

@@ -745,6 +745,10 @@
         }
 
         // ========== Data Source ==========
+        function updateStartButton() {
+            startVerifyBtn.disabled = !faceApiReady || !faceMatcher.isReady();
+        }
+
         function selectSource(source) {
             // Reset active state
             sourceIndexedDB.classList.remove('active');
@@ -781,7 +785,7 @@
                 if (result.count > 0) {
                     updateUserList(faceMatcher.getRegisteredUsers());
                     setStatus(`Loaded ${result.count} users from IndexedDB`, 'success');
-                    startVerifyBtn.disabled = !faceApiReady;
+                    updateStartButton();
                     if (typeof PerfOverlay !== 'undefined') {
                         PerfOverlay.setInfo({
                             users: faceMatcher.getUserCount(),
@@ -794,6 +798,7 @@
                     updateUserList([]);
                     FaceUsers.showNobodyRegistered(userList);
                     setStatus('Register a face, or upload a JSON file.');
+                    updateStartButton();
                 }
             } catch (error) {
                 if (storageMarkOpen) {
@@ -830,7 +835,7 @@
                 if (result.success) {
                     updateUserList(faceMatcher.getRegisteredUsers());
                     setStatus(`Loaded ${result.count} users from JSON`, 'success');
-                    startVerifyBtn.disabled = !faceApiReady;
+                    updateStartButton();
                     if (typeof PerfOverlay !== 'undefined') {
                         PerfOverlay.setInfo({
                             users: faceMatcher.getUserCount(),

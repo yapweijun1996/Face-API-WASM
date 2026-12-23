@@ -91,6 +91,8 @@ async function detect([image], p) {
             return done(`${plural(boxes.length, 'face', 'faces')} and ${plural(eyes, 'eye', 'eyes')} found.`, ['Haar cascades: fast and old. Works best on upright, front-facing, well-lit faces.'], { faces: boxes, eyes });
         }
         if (p.demo === 'hog') {
+            // Below its 64 x 128 window HOG reads outside memory and can break every detector until reload.
+            if (rgba.cols < 64 || rgba.rows < 128) return done('This image is too small or too flat for the people detector.', ['It needs at least 64 x 128 pixels after the longer side is reduced to 800.'], { people: [] });
             const rgb = keep(new cv.Mat());
             cv.cvtColor(rgba, rgb, cv.COLOR_RGBA2RGB);
             const hog = keep(new cv.HOGDescriptor());
