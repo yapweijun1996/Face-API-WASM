@@ -89,3 +89,50 @@ test('needsRealtimeGate', () => {
     assert.ok(!R.needsRealtimeGate({ liveness: true, livenessMode: 'deferred' }));
     assert.ok(!R.needsRealtimeGate({ liveness: false, livenessMode: 'realtime' }));
 });
+
+// Shifts. Times are built in local time and assume a zone without DST (the app targets UTC+8):
+// durations are epoch differences, so only the calendar-day labels below depend on the zone.
+const rec = (recordId, type, timestamp, employeeId = 'a') =>
+    Object.freeze({ recordId, type, timestamp, employeeId, employeeName: employeeId });
+const worked = (records, now) => R.pairShifts(records, now)
+    .map(s => [new Date(s.start).getDate(), R.shiftMs(s, now) / HOUR, s.end == null]);
+
+test('normal day and a lunch break', () => {
+    assert.deepStrictEqual(worked([rec(1, 'in', at(5, 9)), rec(2, 'out', at(5, 18))], at(6, 9)), [[5, 9, false]]);
+    assert.deepStrictEqual(worked([rec(1, 'in', at(5, 9)), rec(2, 'out', at(5, 12)),
+        rec(3, 'in', at(5, 13)), rec(4, 'out', at(5, 18))], at(6, 9)), [[5, 3, false], [5, 5, false]]);
+});
+
+test('an overnight shift belongs to the day of its clock-in, also over a month end', () => {
+    assert.deepStrictEqual(worked([rec(1, 'in', at(5, 22)), rec(2, 'out', at(6, 6))], at(6, 9)), [[5, 8, false]]);
+    const [s] = R.pairShifts([rec(1, 'in', at(31, 22)), rec(2, 'out', at(32, 6))], at(32, 9));
+    assert.strictEqual(new Date(s.start).getMonth(), 0);
+    assert.strictEqual(new Date(s.end).getMonth(), 1);
+    assert.strictEqual(R.shiftMs(s, at(32, 9)), 8 * HOUR);
+});
+
+test('two consecutive ins: the later one is paired, the first earns nothing', () => {
+    const records = [rec(1, 'in', at(5, 9)), rec(2, 'in', at(5, 10)), rec(3, 'out', at(5, 18))];
+    assert.deepStrictEqual(worked(records, at(6, 9)), [[5, 8, false]]);
+    assert.deepStrictEqual([...R.unclosedIns(records, at(6, 9))], [1]);
+});
+
+test('orphan out and unclosed shifts earn nothing', () => {
+    assert.deepStrictEqual(worked([rec(1, 'out', at(5, 18))], at(6, 9)), []);
+    assert.deepStrictEqual(worked([rec(1, 'in', at(5, 9))], at(6, 9)), []);
+    assert.deepStrictEqual(worked([rec(1, 'in', at(5, 9)), rec(2, 'out', at(6, 9))], at(6, 10)), []);
+});
+
+test('a shift still running counts up to now', () => {
+    assert.deepStrictEqual(worked([rec(1, 'in', at(5, 22))], at(6, 2)), [[5, 4, true]]);
+});
+
+test('a future record never gives negative time', () => {
+    assert.deepStrictEqual(worked([rec(1, 'in', at(7, 9))], at(6, 9)), [[7, 0, true]]);
+});
+
+test('records arriving unsorted and from two people pair by time', () => {
+    const records = [rec(4, 'out', at(6, 6)), rec(2, 'out', at(5, 18), 'b'), rec(3, 'in', at(5, 22)), rec(1, 'in', at(5, 9), 'b')];
+    const got = R.pairShifts(records, at(6, 9)).map(s => [s.employeeId, R.shiftMs(s, at(6, 9)) / HOUR]);
+    assert.deepStrictEqual(got.sort(), [['a', 8], ['b', 9]]);
+});

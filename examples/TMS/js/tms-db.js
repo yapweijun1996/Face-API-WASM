@@ -94,11 +94,14 @@ class TmsDB {
 
     _req(request) {
         return new Promise((resolve, reject) => {
-            request.onsuccess = () => resolve(request.result);
+            const tx = request.transaction;
+            const done = () => resolve(request.result);
+            // A write is stored only when its transaction commits, not when the request succeeds.
+            if (tx && tx.mode === 'readwrite') tx.addEventListener('complete', done);
+            else request.onsuccess = done;
             request.onerror = () => reject(request.error);
             // 事务被 abort（如 QuotaExceededError）时 request 可能不 reject，
             // 监听事务 abort/error，避免 await 永久挂起。
-            const tx = request.transaction;
             if (tx) {
                 tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
                 tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction error'));
@@ -176,17 +179,32 @@ class TmsDB {
         return (await this._req(this._tx(STORE_EMPLOYEES, 'readonly').getAll())) || [];
     }
 
-    async deleteEmployee(id) {
+    /** Removes the person, their enrolment data and the captured frames of their records, all or nothing.
+     *  Attendance records stay for payroll; framelessPatch(verifyStatus) says how each one is left. */
+    async deleteEmployee(id, framelessPatch) {
         await this.init();
-        await this._req(this._tx(STORE_EMPLOYEES, 'readwrite').delete(String(id)));
-        return true;
+        const employeeId = String(id);
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction([STORE_EMPLOYEES, STORE_ATTENDANCE, STORE_FRAMES], 'readwrite');
+            tx.objectStore(STORE_EMPLOYEES).delete(employeeId);
+            const frames = tx.objectStore(STORE_FRAMES);
+            const req = tx.objectStore(STORE_ATTENDANCE).index('employeeId').openCursor(IDBKeyRange.only(employeeId));
+            req.onsuccess = () => {
+                const cur = req.result;
+                if (!cur) return;
+                frames.delete(cur.value.recordId);
+                cur.update({ ...cur.value, ...framelessPatch(cur.value.verifyStatus) });
+                cur.continue();
+            };
+            tx.oncomplete = () => resolve(true);
+            tx.onabort = () => reject(tx.error || new Error('IDB transaction aborted'));
+        });
     }
 
     // ========== 考勤 ==========
 
-    async addAttendance(rec) {
-        await this.init();
-        const data = {
+    _attendanceRow(rec) {
+        return {
             employeeId: String(rec.employeeId),
             employeeName: rec.employeeName || '',
             type: rec.type === 'out' ? 'out' : 'in',
@@ -208,8 +226,41 @@ class TmsDB {
             geometryReason: rec.geometryReason || '',
             timestamp: rec.timestamp || Date.now()
         };
+    }
+
+    async addAttendance(rec) {
+        await this.init();
+        const data = this._attendanceRow(rec);
         const id = await this._req(this._tx(STORE_ATTENDANCE, 'readwrite').add(data));
         return { recordId: id, ...data };
+    }
+
+    /**
+     * A clock from the camera page: the write itself decides, so two tabs cannot both clock and a
+     * deleted person cannot be clocked. allows(lastRecord) is asked inside the same transaction.
+     * @returns {{record}|{refused: 'gone'|'stale'}} resolved only once the transaction has committed
+     */
+    async addClock(rec, allows) {
+        await this.init();
+        const data = this._attendanceRow(rec);
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction([STORE_EMPLOYEES, STORE_ATTENDANCE], 'readwrite');
+            const attendance = tx.objectStore(STORE_ATTENDANCE);
+            let result = { refused: 'gone' };
+            const empReq = tx.objectStore(STORE_EMPLOYEES).get(data.employeeId);
+            empReq.onsuccess = () => {
+                if (!empReq.result) return;
+                data.employeeName = empReq.result.name;   // may have been renamed in another tab
+                const lastReq = attendance.index('employeeId').openCursor(IDBKeyRange.only(data.employeeId), 'prev');
+                lastReq.onsuccess = () => {
+                    if (!allows(lastReq.result ? lastReq.result.value : null)) { result = { refused: 'stale' }; return; }
+                    const addReq = attendance.add(data);
+                    addReq.onsuccess = () => { result = { record: { recordId: addReq.result, ...data } }; };
+                };
+            };
+            tx.oncomplete = () => resolve(result);
+            tx.onabort = () => reject(tx.error || new Error('IDB transaction aborted'));
+        });
     }
 
     // ===== 记录抓拍帧（独立 store）+ 核验状态更新 =====
@@ -217,8 +268,17 @@ class TmsDB {
     /** 存某条考勤记录的抓拍帧（dataURL[]）。frames 重，单独 store，按需读取。 */
     async saveFrames(recordId, frames) {
         await this.init();
-        await this._req(this._tx(STORE_FRAMES, 'readwrite').put({ recordId, frames: frames || [] }));
-        return true;
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction([STORE_ATTENDANCE, STORE_FRAMES], 'readwrite');
+            const getReq = tx.objectStore(STORE_ATTENDANCE).get(recordId);
+            getReq.onsuccess = () => {
+                // The record may be gone, or its person deleted, since the clock was written.
+                if (!getReq.result || getReq.result.hasFrames === false) return;
+                tx.objectStore(STORE_FRAMES).put({ recordId, frames: frames || [] });
+            };
+            tx.oncomplete = () => resolve(true);
+            tx.onabort = () => reject(tx.error || new Error('IDB transaction aborted'));
+        });
     }
 
     async getFrames(recordId) {

@@ -459,7 +459,7 @@
      *   暂停检测 → 弹窗 loading → 送 N 帧给大模型 → 真人则打卡、伪造则拒、不可达则放行 → 关窗恢复检测。
      * epoch 守卫：若核验期间摄像头被关/切走（clockEpoch 变了），回调一律不再打卡/不动 UI。
      */
-    async function startLivenessGate(emp, action, frames, box, track) {
+    async function startLivenessGate(emp, action, manual, frames, box, track) {
         const epoch = clockEpoch;
         const alive = () => epoch === clockEpoch;   // 仍是发起核验时的那次会话
         gating = true;
@@ -475,8 +475,8 @@
             if (!alive()) return;
             // 不可达 / 无客户端 / 无帧可送 → fail-open：照常打卡 + 提示核验不可用
             if (!eng || !eng.ready || !frames || !frames.length) {
-                await doClock(emp, action, box, frames, track && track.data ? track.data.geometryResult : null);
-                if (alive()) { showLivenessResult('unavailable', null); await sleep(1400); }
+                const saved = await doClock(emp, action, manual, box, frames, track && track.data ? track.data.geometryResult : null);
+                if (saved && alive()) { showLivenessResult('unavailable', null); await sleep(1400); }
                 return;
             }
             const v = await eng.verifyWithStrategy(frames, currentVlmReviewMode());
@@ -484,8 +484,8 @@
             if (track) track.data.realProb = v.confidence;   // 供关窗后人脸框读数展示
             console.log('TMS VLM verdict:', { real: v.real, confidence: Number(v.confidence.toFixed(2)), reason: v.reason });
             if (v.real && v.confidence >= settings.livenessRealProb && !v.uncertain) {
-                await doClock(emp, action, box, frames, track && track.data ? track.data.geometryResult : null, v);    // 真人 → 打卡（撒花/语音/冷却）
-                if (alive()) { showLivenessResult('real', v); await sleep(1200); }
+                const saved = await doClock(emp, action, manual, box, frames, track && track.data ? track.data.geometryResult : null, v);    // 真人 → 打卡（撒花/语音/冷却）
+                if (saved && alive()) { showLivenessResult('real', v); await sleep(1200); }
             } else {
                 showLivenessResult('fake', v);               // 伪造 → 不打卡
                 await sleep(2500);
@@ -498,9 +498,11 @@
             console.warn('TMS VLM gate error, fail-open:', e.message);
             if (eng) { eng.ready = false; livenessCheckedAt = 0; }   // probe health again next time
             if (alive()) {
-                await doClock(emp, action, box, frames, track && track.data ? track.data.geometryResult : null);
-                showLivenessResult('error', null);
-                await sleep(1400);
+                const saved = await doClock(emp, action, manual, box, frames, track && track.data ? track.data.geometryResult : null);
+                if (saved) {
+                    showLivenessResult('error', null);
+                    await sleep(1400);
+                }
             }
         } finally {
             // 只有发起核验的那次会话负责收尾，避免踩到已经开始的新一轮。
@@ -539,6 +541,19 @@
         el.empCountPill.textContent = I18N.t('emp_count', { n: employees.length });
         return employees;
     }
+
+    // Staff added, edited or deleted here reaches other tabs without a reload. The write checks again anyway.
+    const staffChannel = 'BroadcastChannel' in window ? new BroadcastChannel('tms-staff') : null;
+    const announceStaffChange = () => { if (staffChannel) staffChannel.postMessage('changed'); };
+    if (staffChannel) staffChannel.onmessage = async () => {
+        if (!matcher) return;   // still booting: the boot load reads the current staff
+        await reloadMatcher();
+        lastClockKey = null;
+        const shown = id => document.getElementById('panel-' + id).classList.contains('show');
+        if (shown('employees')) await renderEmployees();
+        if (shown('records')) await renderRecords();
+        if (shown('dashboard')) await renderDashboard();
+    };
 
     // ============================================================
     // 摄像头
@@ -1090,7 +1105,7 @@
                     clockedThisFrame.add(emp.id);
                     d.phase = 'verifying';
                     if (seen) seen.armed = false;   // one request, one attempt
-                    startLivenessGate(emp, d.action, captured, box, track);   // fire-and-forget；gating 接管
+                    startLivenessGate(emp, d.action, !!seen, captured, box, track);   // fire-and-forget；gating 接管
                     continue;
                 }
 
@@ -1099,10 +1114,10 @@
                 d.phase = 'verifying';
                 d.phase = 'done';
                 clockedThisFrame.add(emp.id);
-                if (await doClock(emp, d.action, box, captured, d.geometryResult)) {
+                if (await doClock(emp, d.action, !!seen, box, captured, d.geometryResult)) {
                     justClocked = matchedFaces[matchedFaces.length - 1];
                 } else {
-                    // 写库失败 → 保留锁定状态，下帧继续尝试写这批抓拍
+                    // 写库失败或被拒 → 保留锁定状态，下帧按库里最新记录重新判断
                     d.phase = 'capturing'; d.startTs = now;
                 }
             }
@@ -1233,7 +1248,7 @@
         return 'ontime';
     }
 
-    async function doClock(emp, type, box, frames, geometry, vlmVerdict) {
+    async function doClock(emp, type, manual, box, frames, geometry, vlmVerdict) {
         lastClockKey = null;
         const status = computeStatus(type, Date.now());
         // 抓拍帧用于记录预览；AI 开启但无结论的打卡标记 pending，待 HR 事后批量送 AI。
@@ -1254,9 +1269,9 @@
         } : {};
         // handleClockFrameMulti 是被 await 的，这里不会并发重入；
         // 写库成功后再置冷却 + 反馈，写失败则回退该员工的 hold 让其可重试。
-        let saved;
+        let result;
         try {
-            saved = await tmsDB.addAttendance({
+            result = await tmsDB.addClock({
                 employeeId: emp.id, employeeName: emp.name, type, status,
                 hasFrames,
                 verifyStatus: TmsRules.clockVerifyStatus({
@@ -1264,12 +1279,18 @@
                 }),
                 ...gp,
                 ...vp
-            });
+            }, last => TmsRules.decideClock(last, Date.now(), manual, settings.clockCooldownMs) === type);
         } catch (e) {
             // 写库失败：返回 false，由调用方回退该 track 的 hold 让其重试（不影响其他人）
             toast(I18N.t('clock_fail', { msg: e.message }), 'err');
             return false;
         }
+        if (result.refused) {   // nothing was written: the next frame shows the stored state
+            if (result.refused === 'gone') await reloadMatcher();
+            toast(I18N.t(result.refused === 'gone' ? 'clock_gone' : 'clock_already', { name: emp.name }), 'err');
+            return false;
+        }
+        const saved = result.record;
         // 帧存独立 store（失败不影响打卡本身，只是该条无法被核验）
         if (hasFrames) {
             try { await tmsDB.saveFrames(saved.recordId, frames); }
@@ -1419,6 +1440,7 @@
                 capturedFrames: frames.slice(0, settings.enrollCaptures),
                 enrolledAt: Date.now()
             });
+            announceStaffChange();
             await reloadMatcher();
             await renderEmployees();
             closeEnroll();
@@ -1520,7 +1542,8 @@
                     danger: true
                 });
                 if (!ok) return;
-                await tmsDB.deleteEmployee(emp.id);
+                await tmsDB.deleteEmployee(emp.id, TmsRules.noFramesPatch);
+                announceStaffChange();
                 await reloadMatcher();
                 await renderEmployees();
                 toast(I18N.t('deleted'), 'ok');
@@ -1588,6 +1611,7 @@
         if (name === (emp.name || '') && department === (emp.department || '')) return;
         try {
             await tmsDB.updateEmployeeProfile(emp.id, { name, department });
+            announceStaffChange();
             await reloadMatcher();
             await renderEmployees();
             lastClockKey = null;
@@ -1620,10 +1644,14 @@
             pageInfoText: ({ start, end, total, page, pages }) => I18N.t('records_page_info', { start, end, total, page, pages }),
             rowTitle: () => I18N.t('record_preview'),
             onRowClick: openReview,
+            rowClickable: canPreview,
             columns: recordColumns()
         });
         return recordsTable;
     }
+
+    // Without frames a preview is empty, unless HR still has a decision to make there.
+    const canPreview = r => r.hasFrames !== false || r.verifyStatus === 'suspect' || r.verifyStatus === 'error_permanent';
 
     function recordColumns() {
         return [
@@ -1690,7 +1718,7 @@
                     const vs = r.verifyStatus || 'none';
                     td.className = 'verify-cell verify-' + vs;
                     td.innerHTML = verifyBadge(vs);
-                    td.title = I18N.t('record_preview');
+                    if (canPreview(r)) td.title = I18N.t('record_preview');
                 }
             }
         ];
@@ -1707,7 +1735,7 @@
     async function renderRecords() {
         const recs = await loadRecords();
         ensureRecordsTable().setData(recs);
-        el.recordsSummary.textContent = summarizeHours(recs);
+        el.recordsSummary.textContent = summarizeHours(recs, await staffIds());
         updateFilterChips();   // 数据变了 → 刷新快捷筛选条计数 + 重试按钮可见性
     }
 
@@ -1836,7 +1864,6 @@
                 const isReal = v.real && v.confidence >= settings.livenessRealProb && !v.uncertain && !geometrySuspect;
                 const verifyPatch = {
                     verifyStatus: isReal ? 'real' : 'suspect',
-                    hasFrames: true,
                     verifyConfidence: v.confidence,
                     verifyReason: v.reason,
                     verifyAttackType: v.attack_type || 'unknown',
@@ -2030,7 +2057,9 @@
         const canMark = rec.verifyStatus === 'suspect' || rec.verifyStatus === 'error_permanent';
         el.reviewMarkBtn.style.display = canMark ? '' : 'none';
         // 删除重拍：反复失败(帧本身坏) 时让 HR 删掉、由员工重新打卡。
-        if (el.reviewDeleteBtn) el.reviewDeleteBtn.style.display = (rec.verifyStatus === 'error_permanent') ? '' : 'none';
+        // 员工已删除则无法重拍，记录须留作工资依据。
+        const canRetake = rec.verifyStatus === 'error_permanent' && (await staffIds()).has(rec.employeeId);
+        if (el.reviewDeleteBtn) el.reviewDeleteBtn.style.display = canRetake ? '' : 'none';
         el.reviewModal.classList.add('show');
     }
 
@@ -2077,10 +2106,12 @@
 
     // ---------- error_permanent 批量操作（量大时省事） ----------
     async function bulkErrorPermanent(action) {
+        // Deleting means "clock again": never for deleted staff, whose records stay for payroll.
+        const staff = action === 'delete' ? await staffIds() : null;
         const ids = (recordsTable ? recordsTable.data : [])
-            .filter(r => (r.verifyStatus || 'none') === 'error_permanent')
+            .filter(r => (r.verifyStatus || 'none') === 'error_permanent' && (!staff || staff.has(r.employeeId)))
             .map(r => r.recordId);
-        if (!ids.length) { toast(I18N.t('verify_none_pending'), 'ok'); return; }
+        if (!ids.length) { toast(I18N.t(staff ? 'bulk_delete_kept' : 'verify_none_pending'), 'ok'); return; }
         if (!confirm(I18N.t(action === 'delete' ? 'bulk_delete_confirm' : 'bulk_mark_confirm', { n: ids.length }))) return;
         for (const id of ids) {
             if (action === 'delete') await tmsDB.deleteAttendance(id);
@@ -2147,33 +2178,36 @@
         renderImageViewer();
     }
 
-    /** 把打卡记录按员工配对成工时（in→out 累加）。配对逻辑的唯一来源。
-     *  @returns {Map} empId -> { name, openIn(未配对的上班时间戳|null), ms(已配对工时) }
-     *  startTs/endTs 限定区间（含 start、不含 end）；缺省则全部记录。 */
-    function pairAttendance(recs, startTs = -Infinity, endTs = Infinity) {
-        const byEmp = new Map();
-        recs.filter(r => r.timestamp >= startTs && r.timestamp < endTs)
-            .sort((a, b) => a.timestamp - b.timestamp)
-            .forEach(r => {
-                let e = byEmp.get(r.employeeId);
-                if (!e) { e = { name: r.employeeName, openIn: null, ms: 0 }; byEmp.set(r.employeeId, e); }
-                if (r.type === 'in') e.openIn = r.timestamp;
-                else if (r.type === 'out' && e.openIn != null) {
-                    if (!TmsRules.isUnclosed(e.openIn, r.timestamp)) e.ms += r.timestamp - e.openIn;
-                    e.openIn = null;
-                }
-            });
-        byEmp.forEach(e => { if (e.openIn != null && TmsRules.isUnclosed(e.openIn, Date.now())) e.openIn = null; });
-        return byEmp;
-    }
+    const staffIds = async () => new Set((await tmsDB.getAllEmployees()).map(e => e.id));
+    const dayStart = (ts) => new Date(ts).setHours(0, 0, 0, 0);
 
-    /** 按员工配对 in/out 估算今日工时（文字摘要） */
-    function summarizeHours(recs) {
-        const today = new Date(); today.setHours(0, 0, 0, 0);
-        const byEmp = pairAttendance(recs, today.getTime());
-        const parts = [...byEmp.values()].map(e => {
-            const h = (e.ms / 3600000);
-            return I18N.t('hours_item', { name: e.name, h: h.toFixed(1) }) + (e.openIn ? I18N.t('on_duty') : '');
+    /** Shifts to count: a deleted person's open shift can never be closed, so it is not running. */
+    const staffShifts = (recs, staff, now) =>
+        TmsRules.pairShifts(recs, now).filter(s => s.end != null || staff.has(s.employeeId));
+
+    /** 今日工时文字摘要。班次算在上班那天；昨晚开始、今天还在岗或才下班的另外注明。 */
+    function summarizeHours(recs, staff) {
+        const now = Date.now();
+        const today = dayStart(now);
+        const byEmp = new Map();
+        staffShifts(recs, staff, now)
+            .filter(s => s.start >= today || s.end == null || s.end >= today)
+            .forEach(s => {
+                if (!byEmp.has(s.employeeId)) byEmp.set(s.employeeId, { name: s.employeeName, today: [], before: [] });
+                byEmp.get(s.employeeId)[s.start >= today ? 'today' : 'before'].push(s);
+            });
+        const hours = list => (list.reduce((ms, s) => ms + TmsRules.shiftMs(s, now), 0) / 3600000).toFixed(1);
+        const parts = [];
+        byEmp.forEach(e => {
+            const name = e.name;
+            const open = e.before.find(s => s.end == null);
+            const ended = e.before.filter(s => s.end != null).sort((a, b) => a.end - b.end);
+            if (ended.length) parts.push(I18N.t('hours_prior_done', { name, h: hours(ended), t: shortTime(ended[ended.length - 1].end) }));
+            if (open) parts.push(I18N.t('hours_prior_open', { name, h: hours([open]), t: shortTime(open.start) }));
+            if (e.today.length) {
+                const done = e.today.filter(s => s.end != null);
+                parts.push(I18N.t('hours_item', { name, h: hours(done) }) + (done.length < e.today.length ? I18N.t('on_duty') : ''));
+            }
         });
         return parts.length ? I18N.t('hours_prefix') + parts.join(' · ') : I18N.t('no_hours');
     }
@@ -2260,17 +2294,6 @@
     // ============================================================
     // 看板
     // ============================================================
-    /** 把某区间内的打卡按员工配对成工时(ms)，未配对的 in 若仍在岗则算到 untilTs */
-    function workedMsInRange(recs, startTs, endTs, untilTs) {
-        const byEmp = pairAttendance(recs, startTs, endTs);
-        let total = 0;
-        byEmp.forEach(e => {
-            total += e.ms;
-            if (e.openIn != null && untilTs) total += Math.max(0, untilTs - e.openIn);  // 仍在岗
-        });
-        return total;
-    }
-
     async function renderDashboard() {
         const employees = await tmsDB.getAllEmployees();
         const empMap = new Map(employees.map(e => [e.id, e]));
@@ -2279,7 +2302,8 @@
         // 当前在岗：每个员工最近一条记录为 in
         const latestByEmp = new Map();
         recs.forEach(r => { if (!latestByEmp.has(r.employeeId)) latestByEmp.set(r.employeeId, r); });
-        const inNow = [...latestByEmp.values()].filter(r => r.type === 'in' && !TmsRules.isUnclosed(r.timestamp, Date.now()));
+        const inNow = [...latestByEmp.values()].filter(r =>
+            empMap.has(r.employeeId) && r.type === 'in' && !TmsRules.isUnclosed(r.timestamp, Date.now()));
 
         // 今日迟到
         const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -2311,11 +2335,12 @@
 
         // 近 7 天工时柱状图
         const now = Date.now();
+        const shifts = staffShifts(recs, empMap, now);
         const days = [];
         for (let i = 6; i >= 0; i--) {
             const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
-            const start = d.getTime(); const end = start + 86400000;
-            const hours = workedMsInRange(recs, start, end, end > now ? now : end) / 3600000;
+            const hours = shifts.filter(s => dayStart(s.start) === d.getTime())
+                .reduce((ms, s) => ms + TmsRules.shiftMs(s, now), 0) / 3600000;
             days.push({ label: d.toLocaleDateString([], { weekday: 'short' }), hours });
         }
         const maxH = Math.max(1, ...days.map(d => d.hours));
@@ -2627,11 +2652,9 @@
                     if (seen) seen.armed = true;
                     return;
                 }
-                // A stale button must not bypass the gate or repeat a clock made elsewhere.
+                // A stale button must not bypass the gate; the write refuses a clock already made elsewhere.
                 if (TmsRules.needsRealtimeGate(settings)) return;
-                const last = await tmsDB.getLastAttendance(ctx.emp.id);
-                if (TmsRules.decideClock(last, Date.now(), true, settings.clockCooldownMs) !== ctx.action) return;
-                await doClock(ctx.emp, ctx.action, ctx.box, ctx.frames, ctx.geometry);
+                await doClock(ctx.emp, ctx.action, true, ctx.box, ctx.frames, ctx.geometry);
             });
         }
 
