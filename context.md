@@ -18,7 +18,7 @@ https://yapweijun1996.github.io/Face-API-WASM/ — **a push to `main` is a relea
 | `js/core/` | Logic with unit tests (`*.test.js` beside it) |
 | `js/ui/` | `shell.js` (header, theme, PWA update), `i18n.js` (6 languages) |
 | `js/lib/`, `models/` | Vendored libraries and weights; cached first by `sw.js` |
-| `examples/TMS/` | Separate attendance PWA with its own service worker and README |
+| `examples/TMS/` | Separate attendance PWA with its own service worker (bump its `VERSION` too) and README; clock-in rules and limits are in `js/tms-rules.js` |
 | `0_backup/` | Old copies. Do not edit or cite |
 
 ## Commands
