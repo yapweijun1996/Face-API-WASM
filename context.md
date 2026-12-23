@@ -59,8 +59,8 @@ Liveness is the VLM path in `examples/TMS/` only.
 - TMS: a shift counts on its clock-in day. Deleting a person deletes their photos but keeps their records for payroll.
 - TMS: a new attendance field must be added to the lists in `tms-backup.js`, or a restore drops it.
 - TMS: the largest `recordId` of a person is their latest record; the clock relies on it.
-- Known limits, TMS: late/early status compares the time of day only, so it is wrong for night schedules;
-  photos of staff deleted before 1.10.0 are still stored; backup files are not encrypted and were not tried on a phone.
+- Known limits, TMS: one schedule for all staff, so mixed day and night shifts get wrong late/early status; the
+  status is fixed when clocking, so earlier records keep theirs; photos of staff deleted before 1.10.0 are still stored; backup files are not encrypted and were not tried on a phone.
 
 ## Model test (2026-12-22)
 

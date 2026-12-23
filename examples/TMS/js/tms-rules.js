@@ -70,6 +70,39 @@
     /** Worked time so far; never negative when the device clock was changed. */
     const shiftMs = (shift, now) => Math.max(0, (shift.end == null ? now : shift.end) - shift.start);
 
+    const OVERTIME_AFTER_MIN = 30;
+
+    /** The scheduled shift a clock-in belongs to: from halfway through the time off before it. */
+    function scheduledShift(inTs, workStart, workEnd) {
+        const [startMin, endMin] = [workStart, workEnd].map(hm => {
+            const [h, m] = String(hm || '0:0').split(':').map(Number);
+            return (h || 0) * 60 + (m || 0);
+        });
+        const at = (dayOffset, minutes) => {
+            const d = new Date(inTs);
+            d.setDate(d.getDate() + dayOffset);
+            return d.setHours(0, minutes, 0, 0);
+        };
+        const overnight = endMin <= startMin ? 1 : 0;
+        const offMs = (startMin - endMin + (overnight ? 0 : 1440)) * 60000;
+        const day = [1, 0].find(d => inTs >= at(d, startMin) - offMs / 2);
+        const startDay = day === undefined ? -1 : day;
+        return { start: at(startDay, startMin), end: at(startDay + overnight, endMin) };
+    }
+
+    /**
+     * Late, early, overtime or on time, against the shift the person clocked in for.
+     * `last` is their previous record: it says which shift an "out" ends.
+     */
+    function clockStatus(type, ts, last, { workStart, workEnd, graceMin }) {
+        const minute = Math.floor(ts / 60000) * 60000;
+        const inTs = type === 'out' && last && last.type === 'in' ? last.timestamp : ts;
+        const shift = scheduledShift(inTs, workStart, workEnd);
+        if (type === 'in') return minute > shift.start + (graceMin || 0) * 60000 ? 'late' : 'ontime';
+        if (minute < shift.end) return 'early';
+        return minute > shift.end + OVERTIME_AFTER_MIN * 60000 ? 'overtime' : 'ontime';
+    }
+
     /** Realtime AI mode: every clock must pass the blocking AI check. */
     const needsRealtimeGate = (settings) => !!settings.liveness && settings.livenessMode === 'realtime';
 
@@ -92,7 +125,7 @@
 
     const api = {
         UNCLOSED_SHIFT_MS, MIN_SHIFT_MS, PRESENCE_GAP_MS, HEALTH_RECHECK_MS,
-        isUnclosed, decideClock, canClockOutEarly, unclosedIns, pairShifts, shiftMs, needsRealtimeGate, clockVerifyStatus, noFramesPatch
+        isUnclosed, decideClock, canClockOutEarly, unclosedIns, pairShifts, shiftMs, clockStatus, needsRealtimeGate, clockVerifyStatus, noFramesPatch
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.TmsRules = api;

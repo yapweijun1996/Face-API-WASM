@@ -237,10 +237,11 @@ class TmsDB {
 
     /**
      * A clock from the camera page: the write itself decides, so two tabs cannot both clock and a
-     * deleted person cannot be clocked. allows(lastRecord) is asked inside the same transaction.
+     * deleted person cannot be clocked. decide(lastRecord) is asked inside the same
+     * transaction and returns the fields that depend on it, or null to refuse.
      * @returns {{record}|{refused: 'gone'|'stale'}} resolved only once the transaction has committed
      */
-    async addClock(rec, allows) {
+    async addClock(rec, decide) {
         await this.init();
         const data = this._attendanceRow(rec);
         return new Promise((resolve, reject) => {
@@ -253,7 +254,9 @@ class TmsDB {
                 data.employeeName = empReq.result.name;   // may have been renamed in another tab
                 const lastReq = attendance.index('employeeId').openCursor(IDBKeyRange.only(data.employeeId), 'prev');
                 lastReq.onsuccess = () => {
-                    if (!allows(lastReq.result ? lastReq.result.value : null)) { result = { refused: 'stale' }; return; }
+                    const fields = decide(lastReq.result ? lastReq.result.value : null);
+                    if (!fields) { result = { refused: 'stale' }; return; }
+                    Object.assign(data, fields);
                     const addReq = attendance.add(data);
                     addReq.onsuccess = () => { result = { record: { recordId: addReq.result, ...data } }; };
                 };

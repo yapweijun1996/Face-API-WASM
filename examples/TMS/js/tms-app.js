@@ -1234,23 +1234,8 @@
 
     const shortTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    // 根据排班计算打卡状态：迟到 / 早退 / 加班 / 正常
-    function parseHM(s) { const [h, m] = String(s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); }
-    function computeStatus(type, ts) {
-        const d = new Date(ts);
-        const mins = d.getHours() * 60 + d.getMinutes();
-        const start = parseHM(settings.workStart);
-        const end = parseHM(settings.workEnd);
-        if (type === 'in') return mins > start + (settings.graceMin || 0) ? 'late' : 'ontime';
-        // out
-        if (mins < end) return 'early';
-        if (mins > end + 30) return 'overtime';
-        return 'ontime';
-    }
-
     async function doClock(emp, type, manual, box, frames, geometry, vlmVerdict) {
         lastClockKey = null;
-        const status = computeStatus(type, Date.now());
         // 抓拍帧用于记录预览；AI 开启但无结论的打卡标记 pending，待 HR 事后批量送 AI。
         const hasFrames = Array.isArray(frames) && frames.length > 0;
         const gp = geometryPatch(geometry);
@@ -1272,14 +1257,18 @@
         let result;
         try {
             result = await tmsDB.addClock({
-                employeeId: emp.id, employeeName: emp.name, type, status,
+                employeeId: emp.id, employeeName: emp.name, type,
                 hasFrames,
                 verifyStatus: TmsRules.clockVerifyStatus({
                     aiOn: !!settings.liveness, hasVerdict: !!vlmVerdict, hasFrames, geometrySuspect: gp.geometrySuspect
                 }),
                 ...gp,
                 ...vp
-            }, last => TmsRules.decideClock(last, Date.now(), manual, settings.clockCooldownMs) === type);
+            }, last => {
+                const now = Date.now();
+                if (TmsRules.decideClock(last, now, manual, settings.clockCooldownMs) !== type) return null;
+                return { timestamp: now, status: TmsRules.clockStatus(type, now, last, settings) };
+            });
         } catch (e) {
             // 写库失败：返回 false，由调用方回退该 track 的 hold 让其重试（不影响其他人）
             toast(I18N.t('clock_fail', { msg: e.message }), 'err');

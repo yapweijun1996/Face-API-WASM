@@ -136,3 +136,41 @@ test('records arriving unsorted and from two people pair by time', () => {
     const got = R.pairShifts(records, at(6, 9)).map(s => [s.employeeId, R.shiftMs(s, at(6, 9)) / HOUR]);
     assert.deepStrictEqual(got.sort(), [['a', 8], ['b', 9]]);
 });
+
+const NIGHT = { workStart: '22:00', workEnd: '06:00', graceMin: 10 };
+const DAY = { workStart: '09:00', workEnd: '18:00', graceMin: 10 };
+const came = (schedule, ts) => R.clockStatus('in', ts, null, schedule);
+const left = (schedule, inTs, ts) => R.clockStatus('out', ts, { type: 'in', timestamp: inTs }, schedule);
+
+test('night schedule: late and early follow the shift, not the time of day', () => {
+    assert.strictEqual(came(NIGHT, at(5, 21, 30)), 'ontime');
+    assert.strictEqual(came(NIGHT, at(5, 22, 10)), 'ontime');
+    assert.strictEqual(came(NIGHT, at(5, 22, 11)), 'late');
+    assert.strictEqual(came(NIGHT, at(6, 0, 30)), 'late');
+    assert.strictEqual(left(NIGHT, at(5, 22), at(5, 23)), 'early');
+    assert.strictEqual(left(NIGHT, at(5, 22), at(6, 5, 59)), 'early');
+    assert.strictEqual(left(NIGHT, at(5, 22), at(6, 6)), 'ontime');
+    assert.strictEqual(left(NIGHT, at(6, 0, 30), at(6, 6, 30)), 'ontime');
+    assert.strictEqual(left(NIGHT, at(5, 22), at(6, 6, 31)), 'overtime');
+});
+
+test('day schedule keeps its results, and overtime may pass midnight', () => {
+    assert.strictEqual(came(DAY, at(5, 7)), 'ontime');
+    assert.strictEqual(came(DAY, at(5, 9, 10)), 'ontime');
+    assert.strictEqual(came(DAY, at(5, 9, 11)), 'late');
+    assert.strictEqual(came(DAY, at(5, 20)), 'late');
+    assert.strictEqual(left(DAY, at(5, 9), at(5, 17, 59)), 'early');
+    assert.strictEqual(left(DAY, at(5, 9), at(5, 18, 30)), 'ontime');
+    assert.strictEqual(left(DAY, at(5, 9), at(5, 18, 31)), 'overtime');
+    assert.strictEqual(left(DAY, at(5, 9), at(6, 0, 30)), 'overtime');
+});
+
+test('a shift starting or ending at midnight', () => {
+    const late = { workStart: '16:00', workEnd: '00:00', graceMin: 0 };
+    assert.strictEqual(left(late, at(5, 16), at(5, 23, 30)), 'early');
+    assert.strictEqual(left(late, at(5, 16), at(6, 0, 5)), 'ontime');
+    const midnight = { workStart: '00:00', workEnd: '08:00', graceMin: 0 };
+    assert.strictEqual(came(midnight, at(5, 23, 50)), 'ontime');
+    assert.strictEqual(left(midnight, at(5, 23, 50), at(6, 7)), 'early');
+    assert.strictEqual(left(midnight, at(5, 23, 50), at(6, 8)), 'ontime');
+});
