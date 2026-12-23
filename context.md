@@ -1,7 +1,7 @@
 # Context
 
 Read this first. It holds what you cannot quickly learn from the code; follow the pointers for the rest.
-Last checked: 2026-12-23 (app 1.10.0).
+Last checked: 2026-12-23 (app 1.10.1).
 
 ## What this is
 
