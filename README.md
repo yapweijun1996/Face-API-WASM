@@ -304,7 +304,7 @@ See [`docs/improvement-plan.md`](docs/improvement-plan.md) for a prioritized lis
 Quick summary:
 - ✅ Production debug log removed (`FaceMatcher.js`)
 - ✅ COOP/COEP server (`serve.py`) → unlocks WASM threading (`crossOriginIsolated` verified)
-- ✅ Debounced IndexedDB progress writes in registration (200ms, race-guarded)
+- ✅ Unfinished registrations are never written to disk or restored (captured frames stay in memory until saved)
 - ✅ Multi-cluster descriptors (k-means, k=3) for better pose diversity — backward-compatible
 - ✅ Auto model selection (SSD vs TinyFaceDetector) by device class (`js/core/DeviceProfile.js`)
 - ✅ FPS / inference-time / match-time dev overlay (`js/core/PerfOverlay.js`, enable with `?debug=1`)

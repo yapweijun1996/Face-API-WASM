@@ -409,6 +409,36 @@
             font-size: 14px;
         }
 
+        #replaceDialog {
+            width: min(400px, calc(100% - 32px));
+            padding: 24px;
+            border-radius: 16px;
+            border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
+            background: var(--bg-card);
+            color: var(--text-primary);
+            text-align: center;
+            overflow-wrap: anywhere;
+        }
+
+        #replaceDialog::backdrop {
+            background: rgba(0, 0, 0, 0.7);
+        }
+
+        #replaceDialog h3 {
+            margin: 0 0 12px 0;
+        }
+
+        #replaceDialog p {
+            margin: 0 0 12px 0;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
+        #replaceDialog #replaceWho {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
         /* 返回链接 */
         .back-link {
             color: var(--text-secondary);
@@ -498,11 +528,11 @@
     <div id="formSection" class="form-section">
         <div class="form-group">
             <label for="userIdInput">User ID</label>
-            <input type="text" id="userIdInput" placeholder="Enter user ID" value="user001">
+            <input type="text" id="userIdInput" placeholder="Enter user ID">
         </div>
         <div class="form-group">
             <label for="userNameInput">Name</label>
-            <input type="text" id="userNameInput" placeholder="Enter your name" value="Test User">
+            <input type="text" id="userNameInput" placeholder="Enter your name">
         </div>
         <button id="startRegBtn" class="btn-primary" disabled aria-label="Start face registration">
             <svg width="14" height="14" aria-hidden="true"><use href="#i-video-cam"/></svg>
@@ -589,6 +619,20 @@
         </div>
     </div>
 
+    <!-- Asks before an existing registration is replaced; Escape and the default button keep it -->
+    <dialog id="replaceDialog" aria-labelledby="replaceTitle" aria-describedby="replaceText">
+        <form method="dialog">
+            <h3 id="replaceTitle">Replace this registration?</h3>
+            <p>This ID is already registered to:</p>
+            <p id="replaceWho" translate="no"></p>
+            <p id="replaceText">If you continue and finish, the saved face data is replaced.</p>
+            <div class="controls">
+                <button class="btn-secondary" value="keep" autofocus>Keep existing</button>
+                <button id="replaceConfirmBtn" class="btn-danger" value="replace">Replace</button>
+            </div>
+        </form>
+    </dialog>
+
     <script>
         // ========== DOM Elements ==========
         const formSection = document.getElementById('formSection');
@@ -620,6 +664,7 @@
         const downloadBtn = document.getElementById('downloadBtn');
         const registerAnotherBtn = document.getElementById('registerAnotherBtn');
 
+        const replaceDialog = document.getElementById('replaceDialog');
         const errorModal = document.getElementById('errorModal');
         const errorMessage = document.getElementById('errorMessage');
         const errorCloseBtn = document.getElementById('errorCloseBtn');
@@ -929,8 +974,7 @@
                     maxCaptures: CONFIG.registration.maxCaptures,
                     captureInterval: CONFIG.registration.captureInterval,
                     similarityThreshold: CONFIG.registration.similarityThreshold,
-                    consistencyThreshold: CONFIG.registration.consistencyThreshold,
-                    autoSaveProgress: true
+                    consistencyThreshold: CONFIG.registration.consistencyThreshold
                 });
                 await registrationManager.init(faceStorage);
                 performance.mark('face-init:storage-end');
@@ -1077,6 +1121,7 @@
                 }
 
                 if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                    const stream = video.srcObject;
                     const detectStart = performance.now();
 
                     // Detect face with descriptor
@@ -1084,6 +1129,9 @@
                         .detectSingleFace(video, options)
                         .withFaceLandmarks()
                         .withFaceDescriptor();
+
+                    // Cancelled while detecting: this frame belongs to no current session.
+                    if (video.srcObject !== stream) return;
 
                     const detectEnd = performance.now();
                     const detectTime = detectEnd - detectStart;
@@ -1185,6 +1233,20 @@
 
         // ========== Registration Flow ==========
 
+        // Resolves true if the ID is free, or the person chose to replace its owner.
+        async function mayRegister(userId) {
+            const existing = await faceStorage.getUser(userId);
+            if (!existing) return true;
+
+            document.getElementById('replaceWho').textContent = `${existing.name} (ID: ${existing.userId})`;
+            replaceDialog.returnValue = ''; // Escape leaves it unchanged
+            replaceDialog.showModal();
+            return new Promise((resolve) => {
+                replaceDialog.addEventListener('close',
+                    () => resolve(replaceDialog.returnValue === 'replace'), { once: true });
+            });
+        }
+
         async function startRegistration() {
             const userId = userIdInput.value.trim();
             const userName = userNameInput.value.trim();
@@ -1192,6 +1254,17 @@
             if (!userId || !userName) {
                 showError('Please enter both User ID and Name');
                 return;
+            }
+            userIdInput.value = userId;
+
+            startRegBtn.disabled = true; // no second start while we look up the ID
+            try {
+                if (!await mayRegister(userId)) return;
+            } catch (error) {
+                showError(friendlyStorageError(error));
+                return;
+            } finally {
+                startRegBtn.disabled = false;
             }
 
             try {
@@ -1278,28 +1351,12 @@
         }
 
         // 重新开始注册（清除当前采集的数据）
-        async function restartRegistration() {
-            // 保留用户信息
-            const userId = userIdInput.value;
-            const userName = userNameInput.value;
+        function restartRegistration() {
+            registrationManager.restart(); // same person, camera stays on
 
-            // 取消当前采集（清除数据）
-            registrationManager.cancel();
-
-            // 清除缩略图
             thumbnailGrid.innerHTML = '';
-
-            // 重置进度条
-            updateProgress(0, 0);
-            finishEarlyBtn.disabled = true;
-
-            // 显示反馈
+            updateProgress(registrationManager.getProgress());
             showFeedback('🔄 Restarted! Capturing again...', 'success', 1500);
-
-            console.log(`🔄 Registration restarted for ${userName}`);
-
-            // 重新开始采集（保持摄像头运行）
-            registrationManager.start(userId, userName);
         }
 
         // ========== Event Listeners ==========

@@ -281,6 +281,13 @@ Preparing model...|正在准备模型...|Menyediakan model...|Đang chuẩn bị
 Loading SFace model...|正在加载 SFace 模型...|Memuatkan model SFace...|Đang tải mô hình SFace...|SFace モデルを読み込み中...|SFace 모델 불러오는 중...
 Could not load SFace|无法加载 SFace|Tidak dapat memuatkan SFace|Không tải được SFace|SFace を読み込めません|SFace를 불러올 수 없음
 SFace is more accurate. It downloads about 24 MB the first time.|SFace 更准确。首次使用需下载约 24 MB。|SFace lebih tepat. Ia memuat turun kira-kira 24 MB pada kali pertama.|SFace chính xác hơn. Lần đầu cần tải khoảng 24 MB.|SFace の方が高精度です。初回は約 24 MB をダウンロードします。|SFace가 더 정확합니다. 처음에는 약 24MB를 다운로드합니다.
+Please enter both User ID and Name|请填写用户 ID 和姓名|Sila masukkan ID pengguna dan nama|Vui lòng nhập cả ID người dùng và tên|ユーザー ID と名前の両方を入力してください|사용자 ID와 이름을 모두 입력하세요
+Replace this registration?|要替换此注册吗？|Gantikan pendaftaran ini?|Thay thế đăng ký này?|この登録を置き換えますか？|이 등록을 교체할까요?
+This ID is already registered to:|此 ID 已注册给：|ID ini sudah didaftarkan kepada:|ID này đã được đăng ký cho:|この ID は次の人が登録済みです：|이 ID는 이미 다음 사람에게 등록되어 있습니다:
+If you continue and finish, the saved face data is replaced.|如果继续并完成注册，已保存的人脸数据将被替换。|Jika anda teruskan dan selesaikan, data wajah yang disimpan akan digantikan.|Nếu bạn tiếp tục và hoàn tất, dữ liệu khuôn mặt đã lưu sẽ bị thay thế.|続行して完了すると、保存済みの顔データは置き換えられます。|계속해서 완료하면 저장된 얼굴 데이터가 교체됩니다.
+Keep existing|保留原有注册|Kekalkan yang sedia ada|Giữ đăng ký cũ|今の登録を残す|기존 등록 유지
+Replace|替换|Gantikan|Thay thế|置き換える|교체
+🔄 Restarted! Capturing again...|🔄 已重新开始！正在重新采集...|🔄 Dimulakan semula! Menangkap semula...|🔄 Đã làm lại! Đang chụp lại...|🔄 やり直します！再撮影中...|🔄 다시 시작! 다시 촬영 중...
 `;
 
     const exact = new Map();
