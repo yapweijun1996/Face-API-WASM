@@ -8,3 +8,4 @@
 .count ul { margin: 0; }
 .reading.doubt { background: #fdf3d8; border-color: #e0a100; }
 .views canvas.draw { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.count button[aria-pressed="true"] { background: #17201c; border-color: #17201c; color: #fff; }
