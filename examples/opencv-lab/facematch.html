@@ -22,6 +22,7 @@
         <div class="bar">
             <select id="camera" aria-label="Camera"><option value="user">Front camera</option><option value="environment">Back camera</option></select>
             <label class="check"><input type="checkbox" id="mirror" checked> Mirror</label>
+            <label class="check"><input type="checkbox" id="smooth"> Smooth</label>
         </div>
         <div class="reading">
             <strong id="verdict" aria-live="polite">Choose a reference photo first.</strong>
@@ -33,7 +34,7 @@
 
     <div id="steps" hidden>
         <h2>1. Find the face and 5 points</h2>
-        <p>YuNet draws a box around the largest face and marks 5 points: 1 right eye, 2 left eye, 3 nose tip, 4 right and 5 left corner of the mouth. Right and left are the person's own: 1 and 4 are on the left of a photo, and on the right in a mirrored camera view. Mirroring changes only what you see, not what is compared.</p>
+        <p>YuNet draws a box around the largest face and marks 5 points: 1 right eye, 2 left eye, 3 nose tip, 4 right and 5 left corner of the mouth (the person's own right and left). Smooth estimates the box between checks with a Kalman filter, so it can trail; turn it off to see the exact frame checked. Mirror and Smooth change only what you see.</p>
         <div class="pair faces">
             <figure><figcaption>Reference</figcaption><canvas id="face0"></canvas></figure>
             <figure><figcaption class="second">Second photo</figcaption><canvas id="face1"></canvas></figure>
@@ -74,6 +75,7 @@
 <script src="./js/common.js"></script>
 <script src="../../js/core/SFace.js"></script>
 <script src="./js/face-core.js"></script>
+<script src="./js/kalman.js"></script>
 <script src="./js/facematch.js"></script>
 </body>
 </html>

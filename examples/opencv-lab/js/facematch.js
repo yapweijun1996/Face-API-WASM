@@ -76,7 +76,9 @@ function analyse(canvases) {
                 console.warn(`Face worker: ${error.message}`);
                 workerBroken = true;
                 worker = null;
-                $('#slow').textContent = 'The background worker is not available, so the check runs on the page and may feel slow.';
+                $('#slow').textContent = 'The background worker is not available, so the check runs on the page and may feel slow. Smooth is off.';
+                // The page is busy between frames, so a moving picture would only stutter.
+                Object.assign($('#smooth'), { checked: false, disabled: true });
             }
         }
         return describeAll(canvases.map(pixels), await loadNets());
@@ -98,11 +100,11 @@ function placeholder(canvas, width, height, text) {
     g.fillText(text, width / 2, height / 2);
 }
 
-function drawImageOn(canvas, image, mirror) {
-    Object.assign(canvas, { width: image.width, height: image.height });
+function drawImageOn(canvas, image, mirror, width = image.width, height = image.height) {
+    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     const g = canvas.getContext('2d');
-    if (mirror) g.setTransform(-1, 0, 0, 1, image.width, 0);
-    g.drawImage(image, 0, 0);
+    if (mirror) g.setTransform(-1, 0, 0, 1, width, 0);
+    g.drawImage(image, 0, 0, width, height);
     g.setTransform(1, 0, 0, 1, 0, 0);
     return g;
 }
@@ -143,19 +145,24 @@ function paint(canvas, values, full, colour) {
 
 const signed = (value) => [value < 0 ? '−' : '', Math.abs(value).toFixed(3)].join('');
 
+/** A picture with the box and points of `face` on it. */
+function showPicture(canvas, image, face, mirror, width = image.width, height = image.height) {
+    const g = drawImageOn(canvas, image, mirror, width, height);
+    if (!face) return;
+    const marks = mirror ? mirrored(face, width) : face;
+    drawBox(g, marks.box);
+    drawPoints(g, marks);
+}
+
 /** Steps 1 to 3 for one side (0 reference, 1 second photo or camera). */
-function showSide(i, image, face, note = 'No face found', mirror = false) {
-    const view = $(`#face${i}`);
-    if (image) {
-        const g = drawImageOn(view, image, mirror);
-        if (face) {
-            const marks = mirror ? mirrored(face, image.width) : face;
-            drawBox(g, marks.box);
-            drawPoints(g, marks);
-        }
-    } else {
-        placeholder(view, 320, 240, note);
-    }
+function showSide(i, image, face, note = 'No face found') {
+    if (image) showPicture($(`#face${i}`), image, face, false);
+    else placeholder($(`#face${i}`), 320, 240, note);
+    showNumbers(i, face);
+}
+
+/** Steps 2 and 3. */
+function showNumbers(i, face) {
     if (face) {
         const { data, width, height } = face.crop;
         Object.assign($(`#crop${i}`), { width, height }).getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
@@ -198,6 +205,32 @@ let lastGood = ''; // the last camera that started
 
 const isCamera = () => $('#demo').value === 'camera';
 
+/* Smooth: the video is drawn every screen refresh and the box is estimated between checks.
+   Display only; the comparison always uses the raw detection. */
+const smoother = Kalman.createFaceSmoother();
+let detection = null; // the last raw one, with the time of its frame
+const isSmooth = () => $('#smooth').checked;
+const seconds = () => performance.now() / 1000;
+
+function frameSize() {
+    const scale = Math.min(1, CAMERA_SIDE / Math.max(video.videoWidth, video.videoHeight));
+    return [Math.round(video.videoWidth * scale), Math.round(video.videoHeight * scale)];
+}
+
+/** Forget the movement so far, keeping the box where the last detection put it. */
+function resetSmoother() {
+    smoother.reset();
+    if (detection) smoother.update(detection.face, detection.time);
+}
+
+function animate(mine) {
+    if (mine !== generation) return;
+    if (isSmooth() && video.videoWidth) {
+        showPicture($('#face1'), video, smoother.predict(seconds()), $('#mirror').checked, ...frameSize());
+    }
+    requestAnimationFrame(() => animate(mine));
+}
+
 function say(verdict, detail = '') {
     // Only touch the headline when it changes, so screen readers are not flooded.
     if ($('#verdict').textContent !== verdict) $('#verdict').textContent = verdict;
@@ -211,6 +244,8 @@ function stopCamera(message) {
     if (stream) stream.getTracks().forEach((track) => track.stop());
     stream = null;
     video.srcObject = null;
+    detection = null;
+    smoother.reset();
     $('#note').textContent = '';
     $('#start').disabled = !reference;
     $('#stop').disabled = true;
@@ -286,6 +321,7 @@ async function startCamera() {
         say('Starting...');
         if ($('#live').getBoundingClientRect().top > 0) $('#live').scrollIntoView({ block: 'start' });
         tick(mine);
+        animate(mine);
     } catch (error) {
         if (mine !== generation) return;
         console.warn(error);
@@ -298,14 +334,17 @@ async function tick(mine) {
     if (mine !== generation) return;
     try {
         if (video.videoWidth) {
-            const scale = Math.min(1, CAMERA_SIDE / Math.max(video.videoWidth, video.videoHeight));
-            frame.width = Math.round(video.videoWidth * scale);
-            frame.height = Math.round(video.videoHeight * scale);
+            [frame.width, frame.height] = frameSize();
             frame.getContext('2d').drawImage(video, 0, 0, frame.width, frame.height);
+            const time = seconds();
             const [face] = await analyse([frame]);
             if (mine !== generation) return; // stopped or changed while this frame was checked
+            detection = face ? { face, time } : null;
+            if (face) smoother.update(face, time);
+            else smoother.reset();
             // Only the picture on screen is mirrored; `face` came from the camera frame as it is.
-            showSide(1, frame, face, '', $('#mirror').checked);
+            if (!isSmooth()) showPicture($('#face1'), frame, face, $('#mirror').checked);
+            showNumbers(1, face);
             const result = showCompare(reference, face);
             if (result) say(result.verdict, `Distance ${result.distance.toFixed(3)} (same: up to ${SAME})`);
             else say('No face in the camera view.');
@@ -362,6 +401,8 @@ $('#start').onclick = startCamera;
 $('#stop').onclick = () => stopCamera('Stopped. The camera is off.');
 // Switching while running (or starting) restarts with the new camera; otherwise Start uses it.
 $('#camera').onchange = () => { if (!$('#stop').disabled) startCamera(); };
+$('#mirror').onchange = resetSmoother;
+$('#smooth').onchange = resetSmoother;
 navigator.mediaDevices?.addEventListener('devicechange', listCameras);
 listCameras();
 $('#demo').addEventListener('change', () => {

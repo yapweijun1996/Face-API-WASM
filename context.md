@@ -93,7 +93,8 @@ InsightFace pretrained weights are non-commercial: do not add them.
 Stand-alone test pages, one per feature, listed in its `index.html`. Test 26 (`facematch.html`) recognises
 faces with OpenCV.js alone: YuNet detects, `dnn` runs the int8 SFace model, `js/core/SFace.js` supplies the
 alignment maths. The pipeline is `js/face-core.js`, run in `js/face-worker.js`, or on the page if the
-worker fails. Keep images at 1024 px or less, or YuNet runs out of memory in this build.
+worker fails. The live box can be smoothed and predicted by `js/kalman.js` (Smooth, off by default; display only; tried on
+fake video, not a real webcam). Keep images at 1024 px or less, or YuNet runs out of memory in this build.
 On the 64 synthetic photos with one front reference per person: same person 51/52 "same", 1 "not sure";
 strangers 0/156 "same", 28 "not sure".
 
