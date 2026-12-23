@@ -114,7 +114,7 @@ Still unverified:
   `ORB`, `AKAZE`, `matchTemplate`, `grabCut`, `solvePnP`, `HOGDescriptor`, `CascadeClassifier`.
 - Absent: `BarcodeDetector` (only the `barcode_` name), `FaceRecognizerSF`, `SIFT`, `KalmanFilter`, `Stitcher`.
   Look for a prefixed name before calling something missing.
-- `barcode_BarcodeDetector` read nothing from one clean generated EAN-13 in a first try; not investigated yet.
+- `barcode_BarcodeDetector` reads EAN/UPC only and depends on the code's size in the picture; see below.
 
 ### Lessons
 
@@ -135,3 +135,13 @@ on very few images; treat them as leads, not results.
 - Stock-take page: QR scan, label reading, known item names to correct misreads, CSV/JSON export.
 - Cardboard boxes with D-FINE-S (runs on Transformers.js, not OpenCV): separates overlapping boxes that
   contour counting cannot. Its Objects365 training data is academic-only: settle that before commercial use.
+
+### Barcode and gauge spikes (2026-12-23, desktop Chrome, mostly generated images; agent-reported)
+
+- Barcodes: `zxing-wasm` (MIT, over `zxing-cpp`, Apache-2.0, about 427 KB gzipped) read clear Code 128, EAN-13
+  and QR 45/45, median 15 ms, but gave 9 wrong results on 3000 damaged codes. Check every read against an
+  expected list. It needs extra rotated passes for tilted 1D codes.
+- OpenCV's detector on clear EAN-13: 0/15 in one call, 13/15 retried at six sizes, with more wrong reads.
+- The native `BarcodeDetector` is missing in Firefox and, by default, in Safari (MDN, not device-tested).
+- Analogue gauges with OpenCV.js: 193/200 generated straight-on dials read (max error 0.5%), 0 of 8 real
+  photos read, and wrong values when the camera was rolled 8 degrees. Not usable on real gauges as built.
