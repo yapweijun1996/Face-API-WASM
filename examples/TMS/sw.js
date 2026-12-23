@@ -32,6 +32,7 @@ const APP_SHELL = [
     './js/tms-liveness.js',
     './js/tms-modal.js',
     './js/tms-tabular.js',
+    './js/tms-backup.js',
     './js/tms-app.js'
 ];
 

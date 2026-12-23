@@ -45,7 +45,9 @@ const DEFAULT_SETTINGS = {
     soundEnabled: true,         // 声音提示总控：打卡提示音 + 语音播报的总开关
     speakEnabled: true,         // 子项：打卡时语音播报员工姓名（Web Speech API），受 soundEnabled 约束
     speakVoiceURI: { en: '', zh: '' },  // 按 UI 语言分槽的 voiceURI；空字符串 = 该语言用浏览器默认
-    theme: 'dark'               // 'dark' | 'light'
+    theme: 'dark',              // 'dark' | 'light'
+    keepPhotosDays: 0,          // clock photos older than this are removed; 0 = keep all
+    lastBackupAt: 0             // when the last backup file was made on this device
 };
 
 class TmsDB {
@@ -340,6 +342,117 @@ class TmsDB {
             if (typeof this.onPersistError === 'function') this.onPersistError(e);
         }
         return next;
+    }
+
+    // ========== Backup, restore and retention (used by tms-backup.js) ==========
+
+    /** Run `fn(tx)` in one transaction and resolve once it has committed. */
+    async _run(stores, mode, fn) {
+        await this.init();
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction(stores, mode);
+            let result;
+            tx.oncomplete = () => resolve(result && result.value);
+            tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+            try { result = fn(tx); }
+            catch (e) { tx.abort(); reject(e); }
+        });
+    }
+
+    async countEmployees() {
+        await this.init();
+        return this._req(this._tx(STORE_EMPLOYEES, 'readonly').count());
+    }
+
+    /** One consistent read, one item at a time: employees, then attendance, then frames (if wanted). */
+    readAll({ employee, record, frames }) {
+        return this._run([STORE_EMPLOYEES, STORE_ATTENDANCE, STORE_FRAMES], 'readonly', (tx) => {
+            const walk = (store, visit, next) => {
+                if (!visit) return;
+                const req = tx.objectStore(store).openCursor();
+                req.onsuccess = () => {
+                    const cursor = req.result;
+                    if (!cursor) { if (next) next(); return; }
+                    try { visit(cursor.value); } catch (e) { console.error(e); tx.abort(); return; }
+                    cursor.continue();
+                };
+            };
+            walk(STORE_EMPLOYEES, employee, () => walk(STORE_ATTENDANCE, record, () => walk(STORE_FRAMES, frames)));
+        });
+    }
+
+    /** What a restore merges into. Records are newest first. */
+    async getMergeBase() {
+        const employees = await this.getAllEmployees();
+        const records = await this.getAllAttendance();
+        const keys = await this._req(this._tx(STORE_FRAMES, 'readonly').getAllKeys());
+        return { employees, records, frameIds: new Set(keys) };
+    }
+
+    addFrames(rows) {
+        return this._run(STORE_FRAMES, 'readwrite', (tx) => {
+            rows.forEach(row => tx.objectStore(STORE_FRAMES).add(row));
+        });
+    }
+
+    deleteFramesMany(recordIds) {
+        return this._run(STORE_FRAMES, 'readwrite', (tx) => {
+            recordIds.forEach(id => tx.objectStore(STORE_FRAMES).delete(id));
+        });
+    }
+
+    /** All or nothing. `add` never overwrites: a clash aborts the whole restore. */
+    commitRestore({ employees, records, markFrames }) {
+        return this._run([STORE_EMPLOYEES, STORE_ATTENDANCE], 'readwrite', (tx) => {
+            employees.forEach(e => tx.objectStore(STORE_EMPLOYEES).add(e));
+            const store = tx.objectStore(STORE_ATTENDANCE);
+            records.forEach(r => store.add(r));
+            markFrames.forEach(id => {
+                const req = store.get(id);
+                req.onsuccess = () => { if (req.result) store.put({ ...req.result, hasFrames: true }); };
+            });
+        });
+    }
+
+    /** Photos left without a record, e.g. by a restore that was interrupted. */
+    sweepOrphanFrames() {
+        return this._run([STORE_ATTENDANCE, STORE_FRAMES], 'readwrite', (tx) => {
+            const records = tx.objectStore(STORE_ATTENDANCE).getAllKeys();
+            records.onsuccess = () => {
+                const known = new Set(records.result);
+                const store = tx.objectStore(STORE_FRAMES);
+                const frames = store.getAllKeys();
+                frames.onsuccess = () => frames.result.filter(id => !known.has(id)).forEach(id => store.delete(id));
+            };
+        });
+    }
+
+    /** Remove the frames (not the records) before `cutoff`, except where `keep(record)`. */
+    pruneFrames(cutoff, keep, dryRun) {
+        return this._run([STORE_ATTENDANCE, STORE_FRAMES], dryRun ? 'readonly' : 'readwrite', (tx) => {
+            const found = { photos: 0, records: 0 };
+            const frames = tx.objectStore(STORE_FRAMES);
+            const req = tx.objectStore(STORE_ATTENDANCE).index('timestamp')
+                .openCursor(IDBKeyRange.upperBound(cutoff, true));
+            req.onsuccess = () => {
+                const cursor = req.result;
+                if (!cursor) return;
+                const rec = cursor.value;
+                if (rec.hasFrames === false || keep(rec)) { cursor.continue(); return; }
+                const get = frames.get(rec.recordId);
+                get.onsuccess = () => {
+                    const count = get.result ? (get.result.frames || []).length : 0;
+                    found.photos += count;
+                    if (count) found.records++;
+                    if (!dryRun && get.result) {
+                        frames.delete(rec.recordId);
+                        cursor.update({ ...rec, hasFrames: false });
+                    }
+                    cursor.continue();
+                };
+            };
+            return { value: found };
+        });
     }
 }
 
