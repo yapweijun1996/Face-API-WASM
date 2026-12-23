@@ -24,7 +24,8 @@ A high-performance, browser-based face recognition system built with [face-api.j
 
 [`examples/opencv-lab/`](examples/opencv-lab/index.html) holds stand-alone test pages built on OpenCV.js 4.14.0,
 one per feature: document scanning and cropping, counting objects, image difference and template matching,
-QR and ArUco, camera and video, and face matching with YuNet + SFace (test 26). Photos stay in the browser.
+QR and ArUco, camera and video, face matching with YuNet + SFace (test 26), and barcode scanning with ZXing
+(test 27, also linked from the home page). Photos stay in the browser.
 These are experiments, checked mostly on sample and synthetic images; see [`context.md`](context.md) for
 what is verified and what is not. Test 26 has no anti-spoofing: a photo of a photo passes.
 

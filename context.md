@@ -1,7 +1,7 @@
 # Context
 
 Read this first. It holds what you cannot quickly learn from the code; follow the pointers for the rest.
-Last checked: 2026-12-23 (app 1.8.0).
+Last checked: 2026-12-23 (app 1.8.1).
 
 ## What this is
 
@@ -132,7 +132,9 @@ on very few images; treat them as leads, not results.
 
 - Reading text with OpenCV `dnn` + PP-OCRv6 tiny (needs fixed-shape model copies): 31/31 key fields on a
   sample purchase order; 16/16 bin labels found, 15 exact, on one shelf photo.
-- Stock-take page: QR scan, label reading, known item names to correct misreads, CSV/JSON export.
+- Stock-take page: QR location scan, label reading, known item names to correct misreads, ZXing item scan
+  checked against the item list (`code,name`), CSV/JSON export. Not tried on a phone. Open question: does a
+  location label name the shelf above or below it?
 - Cardboard boxes with D-FINE-S (runs on Transformers.js, not OpenCV): separates overlapping boxes that
   contour counting cannot. Its Objects365 training data is academic-only: settle that before commercial use.
 
@@ -146,3 +148,4 @@ on very few images; treat them as leads, not results.
 - Analogue gauges with OpenCV.js: 193/200 generated straight-on dials read (max error 0.5%), 0 of 8 real
   photos read, and wrong values when the camera was rolled 8 degrees. Not usable on real gauges as built.
 - Test 27 (`barcode.html`, 2026-12-23) reads barcodes with the vendored ZXing in `js/lib/zxing/`. `sw.js` serves `js/lib/` cache-first: rename the folder or bump the cache when upgrading. Untested on a real phone or iOS Safari.
+  `home.html` links to it (English only).

@@ -18,7 +18,7 @@
  * clients.claim() takes control. Pages are reloaded by the browser on next nav.
  */
 
-const VERSION = 'faceapi-v11';
+const VERSION = 'faceapi-v12';
 const APP_CACHE = `app-${VERSION}`;
 const STATIC_CACHE = `static-${VERSION}`;
 
