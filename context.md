@@ -1,7 +1,7 @@
 # Context
 
 Read this first. It holds what you cannot quickly learn from the code; follow the pointers for the rest.
-Last checked: 2026-12-23 (app 1.12.0).
+Last checked: 2026-12-23 (app 1.13.0).
 
 ## What this is
 
@@ -61,7 +61,9 @@ Liveness is the VLM path in `examples/TMS/` only.
 - TMS: the largest `recordId` of a person is their latest record; the clock relies on it.
 - TMS: the hours of a day come from the roster (`employee.roster[day]`, only days that differ), else the person's own
   (`employee.schedule`), else the company's. Always ask `TmsRules.shiftOn`; the day is the one the shift starts on.
-- Known limits, TMS: one shift per person per day; past roster days cannot be changed; absences are not reported; late/early status is fixed when
+- TMS: absences are derived on read (`TmsRules.absences`, last 62 days) and never stored; `settings.workDays` decides
+  only them, not late/early. The records table mixes in these rows (`absent: true`, no `recordId`).
+- Known limits, TMS: one shift per person per day; no company-wide holidays (each absence is turned into leave by hand); late/early status is fixed when
   clocking, so earlier records keep theirs; photos of staff deleted before 1.10.0 are still stored; backup files are not encrypted and were not tried on a phone.
 
 ## Model test (2026-12-22)

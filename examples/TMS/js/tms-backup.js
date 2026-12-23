@@ -92,6 +92,7 @@
         const rules = {
             matchThreshold: range(0, 1), initialMatchConfidence: range(70, 95), lockedMatchConfidence: range(45, 80),
             clockCooldownMs: range(0, DAY_MS), enrollCaptures: range(1, 50), workStart: clockTime, workEnd: clockTime,
+            workDays: Rules.isWorkDays,
             livenessMode: oneOf('realtime', 'deferred'), vlmReviewMode: oneOf('batch6', 'session6', 'single6'),
             vlmFrameCount: range(3, 6), vlmFrameIntervalMs: range(500, 3000), livenessRealProb: range(0, 1),
             theme: oneOf('dark', 'light'),

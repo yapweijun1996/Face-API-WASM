@@ -123,8 +123,8 @@
             'imageViewerPrev', 'imageViewerNext', 'imageViewerZoomIn', 'imageViewerZoomOut', 'imageViewerZoomLabel',
             'soundToggle', 'soundFields', 'speakToggle', 'voiceSelect', 'voiceTestBtn', 'voiceFields',
             'livenessModal', 'lmCard', 'lmBadge', 'lmTitle', 'lmSub', 'lmBar', 'lmFrames',
-            'workStartInput', 'workEndInput', 'graceInput',
-            'statInNow', 'statLate', 'statStaff', 'whosInList', 'whosInEmpty', 'weeklyChart'
+            'workStartInput', 'workEndInput', 'graceInput', 'workDays',
+            'statInNow', 'statLate', 'statAbsent', 'statStaff', 'absentList', 'absentEmpty', 'whosInList', 'whosInEmpty', 'weeklyChart'
         ].forEach(id => { el[id] = $(id); });
     }
 
@@ -199,7 +199,7 @@
         I18N.onChange.push(onLangChange);
         roster = TmsRoster.mount({
             db: tmsDB, i18n: I18N, toast, getSettings: () => settings,
-            onChange: async () => { announceStaffChange(); await renderEmployees(); }
+            onChange: async () => { announceStaffChange(); await renderEmployees(); await renderOpenPanel(); }
         });
         wireUi();
         registerServiceWorker();
@@ -1642,12 +1642,17 @@
             await reloadMatcher();
             await renderEmployees();
             lastClockKey = null;
-            if (document.getElementById('panel-records').classList.contains('show')) await renderRecords();
-            if (document.getElementById('panel-dashboard').classList.contains('show')) await renderDashboard();
+            await renderOpenPanel();
             toast(I18N.t('staff_updated', { name }), 'ok');
         } catch (e) {
             toast(I18N.t('staff_update_fail', { msg: e.message }), 'err');
         }
+    }
+
+    /** Redraw the records or the dashboard if it is on screen. */
+    async function renderOpenPanel() {
+        if (document.getElementById('panel-records').classList.contains('show')) await renderRecords();
+        if (document.getElementById('panel-dashboard').classList.contains('show')) await renderDashboard();
     }
 
     // ============================================================
@@ -1669,8 +1674,8 @@
             sortKey: 'date',
             sortDir: 'desc',
             pageInfoText: ({ start, end, total, page, pages }) => I18N.t('records_page_info', { start, end, total, page, pages }),
-            rowTitle: () => I18N.t('record_preview'),
-            onRowClick: openReview,
+            rowTitle: r => I18N.t(r.absent ? 'absent_edit' : 'record_preview'),
+            onRowClick: r => (r.absent ? roster.editDay(r.employeeId, r.day) : openReview(r)),
             rowClickable: canPreview,
             columns: recordColumns()
         });
@@ -1678,7 +1683,16 @@
     }
 
     // Without frames a preview is empty, unless HR still has a decision to make there.
-    const canPreview = r => r.hasFrames !== false || r.verifyStatus === 'suspect' || r.verifyStatus === 'error_permanent';
+    const canPreview = r => r.absent || r.hasFrames !== false || r.verifyStatus === 'suspect' || r.verifyStatus === 'error_permanent';
+
+    const typeText = r => I18N.t(r.absent ? 'status_absent' : r.type === 'in' ? 'type_in' : 'type_out');
+
+    function statusBadge(status) {
+        const badge = document.createElement('span');
+        badge.className = 'status-badge ' + status;
+        badge.textContent = I18N.t('status_' + status);
+        return badge;
+    }
 
     function recordColumns() {
         return [
@@ -1689,15 +1703,16 @@
             },
             {
                 key: 'type',
-                value: r => r.type === 'in' ? I18N.t('type_in') : I18N.t('type_out'),
+                value: r => typeText(r),
                 sortValue: r => r.type,
-                filterValue: r => (r.type === 'in' ? I18N.t('type_in') : I18N.t('type_out')) +
+                filterValue: r => typeText(r) + (r.absent ? ' absent' : '') +
                     (r.missingOut ? ' ' + I18N.t('missing_clock_out') : ''),
                 render: (r, td) => {
+                    if (r.absent) { td.appendChild(statusBadge('absent')); return; }
                     td.className = r.type === 'in' ? 'cell-in' : 'cell-out';
                     td.innerHTML = icon('dot') + ' ';
                     const span = document.createElement('span');
-                    span.textContent = r.type === 'in' ? I18N.t('type_in') : I18N.t('type_out');
+                    span.textContent = typeText(r);
                     td.appendChild(span);
                     if (r.missingOut) {   // in this column because narrow screens hide "status"
                         const flag = document.createElement('span');
@@ -1714,7 +1729,8 @@
             },
             {
                 key: 'time',
-                value: r => new Date(r.timestamp).toLocaleTimeString(),
+                value: r => r.absent
+                    ? `${r.workStart}\u2060–\u2060${r.workEnd}` : new Date(r.timestamp).toLocaleTimeString(),
                 sortValue: r => r.timestamp
             },
             {
@@ -1723,12 +1739,8 @@
                 sortValue: r => r.status || 'ontime',
                 render: (r, td) => {
                     const st = r.status || 'ontime';
-                    if (st !== 'ontime') {
-                        const badge = document.createElement('span');
-                        badge.className = 'status-badge ' + st;
-                        badge.textContent = I18N.t('status_' + st);
-                        td.appendChild(badge);
-                    } else {
+                    if (st !== 'ontime') td.appendChild(statusBadge(st));
+                    else {
                         td.textContent = I18N.t('status_ontime');
                         td.className = 'cell-muted';
                     }
@@ -1745,7 +1757,7 @@
                     const vs = r.verifyStatus || 'none';
                     td.className = 'verify-cell verify-' + vs;
                     td.innerHTML = verifyBadge(vs);
-                    if (canPreview(r)) td.title = I18N.t('record_preview');
+                    if (canPreview(r) && !r.absent) td.title = I18N.t('record_preview');
                 }
             }
         ];
@@ -1759,15 +1771,22 @@
         return recs;
     }
 
+    /** Records plus one derived row for every absence that is certain. */
+    async function withAbsences(recs) {
+        const missed = TmsRules.absences(await tmsDB.getAllEmployees(), recs, settings, Date.now()).filter(a => a.over);
+        return recs.concat(missed.map(a => ({ ...a, absent: true, type: 'absent', status: 'absent', timestamp: a.start })));
+    }
+
     async function renderRecords() {
         const recs = await loadRecords();
-        ensureRecordsTable().setData(recs);
+        ensureRecordsTable().setData(await withAbsences(recs));
         el.recordsSummary.textContent = summarizeHours(recs, await staffIds());
         updateFilterChips();   // 数据变了 → 刷新快捷筛选条计数 + 重试按钮可见性
     }
 
     function verifyText(vs) {
         const key = {
+            absent: 'status_absent',
             pending: 'verify_pending',
             real: 'verify_real',
             suspect: 'verify_suspect',
@@ -1978,9 +1997,9 @@
     }
 
     // 快捷筛选条：可点击过滤的「待处理」状态 + 只读展示的「已完成」状态
-    const FILTER_STATUSES = ['pending', 'suspect', 'error', 'error_permanent'];   // 可点击过滤
+    const FILTER_STATUSES = ['absent', 'pending', 'suspect', 'error', 'error_permanent'];   // 可点击过滤
     const DONE_STATUSES = ['real', 'reviewed'];                     // 只读计数（灰显）
-    const STATUS_ICON = { pending: 'hourglass', suspect: 'alert', error: 'x-circle', error_permanent: 'x-circle', real: 'check-circle', reviewed: 'user-check' };
+    const STATUS_ICON = { absent: 'calendar', pending: 'hourglass', suspect: 'alert', error: 'x-circle', error_permanent: 'x-circle', real: 'check-circle', reviewed: 'user-check' };
 
     // 当前搜索框是否正按某个状态 token 过滤
     function activeStatusFilter() {
@@ -2002,8 +2021,8 @@
     function updateFilterChips() {
         if (!el.recordsFilterChip) return;
         const data = recordsTable ? recordsTable.data : [];
-        const counts = { pending: 0, suspect: 0, error: 0, error_permanent: 0, real: 0, reviewed: 0 };
-        data.forEach(r => { const s = r.verifyStatus || 'none'; if (s in counts) counts[s]++; });
+        const counts = { absent: 0, pending: 0, suspect: 0, error: 0, error_permanent: 0, real: 0, reviewed: 0 };
+        data.forEach(r => { const s = r.absent ? 'absent' : r.verifyStatus || 'none'; if (s in counts) counts[s]++; });
         const active = activeStatusFilter();
         const cats = FILTER_STATUSES.filter(k => counts[k] > 0);
         const doneCats = DONE_STATUSES.filter(k => counts[k] > 0);
@@ -2241,7 +2260,7 @@
 
     async function exportCsv() {
         const table = ensureRecordsTable();
-        if (!table.data.length) table.setData(await loadRecords());
+        if (!table.data.length) table.setData(await withAbsences(await loadRecords()));
         const recs = table.exportRows();
         if (!recs.length) { toast(I18N.t('no_records'), 'err'); return; }
         const rows = [['employeeId', 'employeeName', 'type', 'datetime', 'status', 'verification', 'ai_confidence', 'ai_reason', 'attack_type', 'spoof_cues', 'uncertain', 'verify_version', 'verify_mode', 'verify_frame_count', 'verify_frame_target_count', 'verify_frame_interval_ms', 'geometry_score', 'geometry_reason', 'missing_clock_out']];
@@ -2321,6 +2340,17 @@
     // ============================================================
     // 看板
     // ============================================================
+    /** One person on the dashboard: photo, name with details below it, and what is on the right. */
+    function dashRow(emp, name, details, end) {
+        const row = document.createElement('div');
+        row.className = 'whos-in-row';
+        const info = document.createElement('div'); info.className = 'emp-info';
+        const n = document.createElement('div'); n.className = 'emp-name'; n.textContent = name;
+        info.append(n, ...details);
+        row.append(buildAvatar((name || '?').charAt(0).toUpperCase(), '', emp && emp.photo, 'emp-avatar'), info, end);
+        return row;
+    }
+
     async function renderDashboard() {
         const employees = await tmsDB.getAllEmployees();
         const empMap = new Map(employees.map(e => [e.id, e]));
@@ -2333,31 +2363,35 @@
             empMap.has(r.employeeId) && r.type === 'in' && !TmsRules.isUnclosed(r.timestamp, Date.now()));
 
         // 今日迟到
-        const today = new Date(); today.setHours(0, 0, 0, 0);
-        const lateToday = recs.filter(r => r.timestamp >= today.getTime() && r.type === 'in' && r.status === 'late').length;
+        const today = dayStart(Date.now());
+        const lateToday = recs.filter(r => r.timestamp >= today && r.type === 'in' && r.status === 'late').length;
 
         el.statInNow.textContent = inNow.length;
         el.statLate.textContent = lateToday;
         el.statStaff.textContent = employees.length;
+
+        // Expected today and not in; a night shift that ended this morning counts too.
+        const absent = TmsRules.absences(employees, recs, settings, Date.now()).filter(a => a.end > today);
+        el.statAbsent.textContent = absent.length;
+        el.absentEmpty.style.display = absent.length ? 'none' : 'block';
+        el.absentList.replaceChildren(...absent.map(a => {
+            const hours = document.createElement('div');
+            hours.className = 'emp-meta';
+            hours.textContent = `${a.workStart}–${a.workEnd}`;
+            return dashRow(empMap.get(a.employeeId), a.employeeName, [hours], statusBadge(a.over ? 'absent' : 'notin'));
+        }));
 
         // 当前在岗列表
         el.whosInList.innerHTML = '';
         el.whosInEmpty.style.display = inNow.length ? 'none' : 'block';
         inNow.forEach(r => {
             const emp = empMap.get(r.employeeId);
-            const row = document.createElement('div');
-            row.className = 'whos-in-row';
-            const av = buildAvatar((r.employeeName || '?').charAt(0).toUpperCase(), '', emp && emp.photo, 'emp-avatar');
-            const info = document.createElement('div'); info.className = 'emp-info';
-            const n = document.createElement('div'); n.className = 'emp-name'; n.textContent = r.employeeName;
-            info.appendChild(n);
             const time = document.createElement('div'); time.className = 'whos-in-time';
             time.innerHTML = icon('dot') + ' ';   // 在岗状态圆点（whos-in-time 已是绿色）
             const tt = document.createElement('span');
-            tt.textContent = new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            tt.textContent = shortTime(r.timestamp);
             time.appendChild(tt);
-            row.append(av, info, time);
-            el.whosInList.appendChild(row);
+            el.whosInList.appendChild(dashRow(emp, r.employeeName, [], time));
         });
 
         // 近 7 天工时柱状图
@@ -2386,6 +2420,26 @@
     // ============================================================
     // 设置
     // ============================================================
+    /** Seven day buttons, Monday first. */
+    function renderWorkDays() {
+        el.workDays.replaceChildren(...[1, 2, 3, 4, 5, 6, 0].map(day => {
+            const b = document.createElement('button');
+            const on = settings.workDays.includes(day);
+            b.type = 'button';
+            b.className = 'day-btn' + (on ? ' on' : '');
+            b.setAttribute('aria-pressed', on);
+            b.textContent = new Date(2026, 0, 4 + day).toLocaleDateString(I18N.lang === 'zh' ? 'zh-CN' : 'en-GB', { weekday: 'short' });
+            b.addEventListener('click', () => {
+                const workDays = on ? settings.workDays.filter(d => d !== day) : [...settings.workDays, day];
+                settings = tmsDB.saveSettings({ workDays });
+                renderWorkDays();
+                el.workDays.querySelectorAll('button')[(day + 6) % 7].focus();
+                renderRecords();
+            });
+            return b;
+        }));
+    }
+
     function applySettingsToUi() {
         if (!el.thresholdInput) return;
         const identity = normalizeIdentitySettings(settings);
@@ -2405,6 +2459,7 @@
         el.workStartInput.value = settings.workStart;
         el.workEndInput.value = settings.workEnd;
         el.graceInput.value = settings.graceMin;
+        renderWorkDays();
         if (el.livenessToggle) el.livenessToggle.checked = !!settings.liveness;
         if (el.livenessModeSelect) el.livenessModeSelect.value = settings.livenessMode || 'deferred';
         if (el.vlmReviewModeSelect) el.vlmReviewModeSelect.value = currentVlmReviewMode();

@@ -30,6 +30,7 @@ const DEFAULT_SETTINGS = {
     workStart: '09:00',         // 上班时间
     workEnd: '18:00',           // 下班时间
     graceMin: 10,               // 迟到宽限（分钟）
+    workDays: [1, 2, 3, 4, 5],  // days the usual hours are expected (0 = Sunday); used for absences only
     liveness: false,            // AI 视觉活体核验（MiniCPM-V via LM Studio）：默认关闭
     livenessMode: 'deferred',   // 'realtime'=打卡时阻塞送审；'deferred'=先打卡抓帧、HR 事后批量核验
     vlmReviewMode: 'batch6',     // 'batch6'=6张一起送；'session6'=逐张送+历史；'single6'=逐张独立送

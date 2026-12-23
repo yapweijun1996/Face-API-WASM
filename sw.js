@@ -19,7 +19,7 @@
  * An app update keeps the heavy files; bump STATIC_VERSION only when one of them changes.
  */
 
-const VERSION = 'faceapi-v17';
+const VERSION = 'faceapi-v18';
 const APP_CACHE = `app-${VERSION}`;
 const STATIC_VERSION = 'faceapi-v12';
 const STATIC_CACHE = `static-${STATIC_VERSION}`;

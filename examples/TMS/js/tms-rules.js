@@ -99,30 +99,72 @@
 
     const ARRIVE_EARLY_MS = 3600000;
 
+    /** Noon of a day, `dayOffset` days from the one `ts` falls on. Noon is safe to step across clock changes. */
+    function noonOf(ts, dayOffset) {
+        const day = new Date(ts);
+        day.setHours(12, 0, 0, 0);
+        day.setDate(day.getDate() + dayOffset);
+        return day;
+    }
+
+    /** That day's shift with real start and end times. */
+    function shiftTimes(day, emp, settings) {
+        const key = dayKey(day);
+        const shift = shiftOn(emp, key, settings);
+        const [start, end] = [shift.workStart, shift.workEnd].map(hm => {
+            const [h, m] = String(hm || '0:0').split(':').map(Number);
+            return (h || 0) * 60 + (m || 0);
+        });
+        const at = (addDays, minutes) => {
+            const d = new Date(day);
+            d.setDate(d.getDate() + addDays);
+            return d.setHours(0, minutes, 0, 0);
+        };
+        return { ...shift, day: key, start: at(0, start), end: at(end <= start ? 1 : 0, end) };
+    }
+
     /** The shift a clock-in belongs to: from halfway through the time off before it, at least 1 h early. */
     function shiftFor(inTs, emp, settings) {
-        const shiftAt = (dayOffset) => {
-            const day = new Date(inTs);
-            day.setHours(12, 0, 0, 0);
-            day.setDate(day.getDate() + dayOffset);
-            const shift = shiftOn(emp, dayKey(day), settings);
-            const [start, end] = [shift.workStart, shift.workEnd].map(hm => {
-                const [h, m] = String(hm || '0:0').split(':').map(Number);
-                return (h || 0) * 60 + (m || 0);
-            });
-            const at = (addDays, minutes) => {
-                const d = new Date(day);
-                d.setDate(d.getDate() + addDays);
-                return d.setHours(0, minutes, 0, 0);
-            };
-            return { off: shift.off, start: at(0, start), end: at(end <= start ? 1 : 0, end) };
-        };
+        const shiftAt = (dayOffset) => shiftTimes(noonOf(inTs, dayOffset), emp, settings);
         for (const dayOffset of [1, 0]) {
             const shift = shiftAt(dayOffset);
             const timeOff = shift.start - shiftAt(dayOffset - 1).end;
             if (inTs >= shift.start - Math.max(timeOff / 2, ARRIVE_EARLY_MS)) return shift;
         }
         return shiftAt(-1);
+    }
+
+    const ABSENCE_DAYS = 62;   // this month and the one before
+
+    const isWorkDays = (v) => Array.isArray(v) && v.length <= 7 && new Set(v).size === v.length
+        && v.every(d => Number.isInteger(d) && d >= 0 && d <= 6);
+
+    /**
+     * Shifts nobody clocked in for: `over` once the shift has ended, before that the person is only not in yet.
+     * A shift is expected on roster days and, for the usual hours, on the company's work days. Nothing is
+     * expected before a person was enrolled or before the first record, so cleared records are not absences.
+     * @returns {{employeeId, employeeName, day, workStart, workEnd, start, end, over}[]}
+     */
+    function absences(employees, records, settings, now) {
+        const since = records.reduce((first, r) => Math.min(first, r.timestamp), Infinity);
+        const from = noonOf(now, -ABSENCE_DAYS - 1).getTime();
+        const ins = new Map(employees.map(e => [e.id, []]));
+        records.forEach(r => {
+            if (r.type === 'in' && r.timestamp >= from && ins.has(r.employeeId)) ins.get(r.employeeId).push(r.timestamp);
+        });
+        return employees.flatMap(emp => {
+            const came = new Set(ins.get(emp.id).map(ts => shiftFor(ts, emp, settings).day));
+            const missed = [];
+            for (let back = ABSENCE_DAYS; back >= 0; back--) {
+                const date = noonOf(now, -back);
+                const { day, off, rostered, workStart, workEnd, start, end } = shiftTimes(date, emp, settings);
+                const expected = rostered ? !off : settings.workDays.includes(date.getDay());
+                if (!expected || came.has(day) || start < Math.max(since, emp.enrolledAt || 0)) continue;
+                if (now <= start + (settings.graceMin || 0) * 60000) continue;
+                missed.push({ employeeId: emp.id, employeeName: emp.name, day, workStart, workEnd, start, end, over: now >= end });
+            }
+            return missed;
+        });
     }
 
     /**
@@ -163,7 +205,7 @@
     const api = {
         UNCLOSED_SHIFT_MS, MIN_SHIFT_MS, PRESENCE_GAP_MS, HEALTH_RECHECK_MS,
         isUnclosed, decideClock, canClockOutEarly, unclosedIns, pairShifts, shiftMs, clockStatus, isSchedule, scheduleOf,
-        isRosterEntry, dayKey, shiftOn, needsRealtimeGate, clockVerifyStatus, noFramesPatch
+        isRosterEntry, dayKey, shiftOn, isWorkDays, absences, needsRealtimeGate, clockVerifyStatus, noFramesPatch
     };
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     else root.TmsRules = api;

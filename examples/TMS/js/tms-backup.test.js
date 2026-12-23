@@ -214,3 +214,9 @@ test('a backup is due when never made or older than 7 days, and only with staff'
     assert.equal(Backup.backupDue(NOW - 6 * DAY, 1, NOW), false);
     assert.equal(Backup.backupDue(NOW - 8 * DAY, 1, NOW), true);
 });
+
+test('work days in a backup must be a list of different weekdays', () => {
+    const pick = (workDays) => Backup.pickSettings({ workDays }, { workDays: [1, 2, 3, 4, 5] });
+    assert.deepStrictEqual(pick([1, 2, 6]), { workDays: [1, 2, 6] });
+    [[7], [1, 1], 'x', { length: 1 }, [null], ['1']].forEach(bad => assert.deepStrictEqual(pick(bad), {}));
+});

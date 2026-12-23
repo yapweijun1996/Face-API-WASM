@@ -228,3 +228,41 @@ test('roster: an unusable entry is ignored', () => {
     const emp = { roster: { '2026-01-05': { workStart: '25:00', workEnd: '06:00' } } };
     assert.deepStrictEqual(R.shiftOn(emp, '2026-01-05', DAY), { workStart: '09:00', workEnd: '18:00', off: false, rostered: false });
 });
+
+// ---- absences ----
+const WEEK = { ...DAY, workDays: [1, 2, 3, 4, 5] };
+const person = (extra) => ({ id: 'a', name: 'A', enrolledAt: at(1, 0), ...extra });
+const clock = (id, type, ts) => ({ employeeId: id, type, timestamp: ts });
+const START = clock('z', 'in', at(1, 0));           // the first record of the whole company
+const missed = (emp, records, now, settings = WEEK) =>
+    R.absences([emp], [START, ...records], settings, now).map(a => a.day.slice(-2) + (a.over ? '' : '?'));
+
+test('absences: usual hours count on work days only', () => {
+    // 2026-01-01 is a Thursday, the 5th a Monday
+    assert.deepStrictEqual(missed(person(), [], at(6, 20)), ['01', '02', '05', '06']);
+    assert.deepStrictEqual(missed(person(), [clock('a', 'in', at(2, 9)), clock('a', 'in', at(5, 13))], at(6, 20)), ['01', '06']);
+    assert.deepStrictEqual(missed(person(), [], at(6, 20), { ...WEEK, workDays: [] }), []);
+});
+
+test('absences: not in yet after the grace, absent once the shift is over', () => {
+    const emp = person({ enrolledAt: at(5, 0) });
+    assert.deepStrictEqual(missed(emp, [], at(5, 9, 10)), []);
+    assert.deepStrictEqual(missed(emp, [], at(5, 9, 11)), ['05?']);
+    assert.deepStrictEqual(missed(emp, [], at(5, 18)), ['05']);
+});
+
+test('absences: the roster adds a weekend shift and excuses rest or leave', () => {
+    const roster = { '2026-01-03': { workStart: '22:00', workEnd: '06:00' }, '2026-01-05': 'off' };
+    const emp = person({ enrolledAt: at(3, 0), roster });
+    assert.deepStrictEqual(missed(emp, [], at(4, 5)), ['03?']);
+    assert.deepStrictEqual(missed(emp, [], at(6, 8)), ['03']);
+    assert.deepStrictEqual(missed(emp, [clock('a', 'in', at(4, 0, 30))], at(6, 8)), []);     // late, but came
+});
+
+test('absences: nothing before enrolment or the first record, nor beyond two months', () => {
+    assert.deepStrictEqual(missed(person({ enrolledAt: at(5, 14) }), [], at(6, 20)), ['06']);
+    assert.deepStrictEqual(R.absences([person()], [], WEEK, at(6, 20)), []);
+    assert.deepStrictEqual(R.absences([person()], [clock('z', 'in', at(6, 8))], WEEK, at(6, 20)).map(a => a.day), ['2026-01-06']);
+    const later = R.absences([person()], [START], WEEK, new Date(2026, 5, 30, 20).getTime());
+    assert.strictEqual(later[0].day, '2026-04-29');
+});

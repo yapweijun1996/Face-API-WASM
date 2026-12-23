@@ -37,8 +37,7 @@ const TmsRoster = (() => {
             const shift = shiftOn(emp, key, getSettings());
             const b = document.createElement('button');
             b.type = 'button';
-            b.className = 'roster-cell' + (shift.rostered ? ' set' : '') + (shift.off ? ' off' : '');
-            b.disabled = key < today();
+            b.className = 'roster-cell' + (shift.rostered ? ' set' : '') + (shift.off ? ' off' : '') + (key < today() ? ' past' : '');
             b.setAttribute('aria-label', `${emp.name}, ${format(d, { weekday: 'short', day: 'numeric', month: 'short' })}: ${label(shift)}`);
             (shift.off ? [t('roster_off')] : [shift.workStart, shift.workEnd]).forEach(line => {
                 const s = document.createElement('span');
@@ -116,7 +115,7 @@ const TmsRoster = (() => {
                         name: 'shift', type: 'select', label: t('roster_shift'), value,
                         options: [
                             ['usual', t('roster_usual', { hours: range(usual) })],
-                            ['off', t('roster_off')],
+                            ['off', t('roster_off_option')],
                             ...known.map(([id, s]) => [id, range(s)]),
                             ['other', t('roster_other')]
                         ]
@@ -165,7 +164,12 @@ const TmsRoster = (() => {
         $('rosterNext').addEventListener('click', () => go(week + 1));
         $('rosterThisWeek').addEventListener('click', () => go(0));
         $('rosterCopyBtn').addEventListener('click', copyPreviousWeek);
-        return { render };
+        /** Open one day of one person, e.g. to turn an absence into leave. */
+        const editDay = (employeeId, key) => {
+            const emp = staff.find(e => e.id === employeeId);
+            if (emp) edit(emp, new Date(`${key}T12:00:00`));
+        };
+        return { render, editDay };
     }
 
     return { mount };
