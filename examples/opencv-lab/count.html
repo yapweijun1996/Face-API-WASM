@@ -6,14 +6,15 @@
 <title>Count objects</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/count.css">
 </head>
 <body>
 <main>
     <a class="back" href="./index.html">&larr; All tests</a>
     <h1>Count objects</h1>
-    <p>Counts separate objects lying on a plain background. Runs on this device; nothing is uploaded.</p>
+    <p>Finds things that differ from a plain background and counts them. It does not know what a box, or any other object, is: check the result and correct it by tapping. Runs on this device; nothing is uploaded.</p>
     <div id="app"></div>
-    <p class="limits"><strong>Limits:</strong> Touching or overlapping objects count as one. Needs a plain, evenly lit background; strong shadows are counted or join objects. Specks under 0.05% of the image are ignored.</p>
+    <p class="limits"><strong>Limits:</strong> Touching or overlapping objects usually count as one. Needs a plain background. Very pale objects or blurred edges can be missed, hard-edged shadows can be counted or join objects, and a grey object next to a coloured one can be left out of its box. Specks under 0.05% of the image are ignored. No warning does not prove the count is right.</p>
 </main>
 <script src="./js/common.js"></script>
 <script src="./js/count.js"></script>

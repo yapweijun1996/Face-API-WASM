@@ -1,0 +1,10 @@
+/* Count objects: live total, warning state and correction buttons. */
+.count p { margin: 4px 0 0; color: #17201c; }
+.count .hint { color: #56615c; font-size: 14px; }
+.count .bar { margin: 8px 0 0; }
+.count summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+.count summary::before { content: '\25B8'; }
+.count details[open] summary::before { content: '\25BE'; }
+.count ul { margin: 0; }
+.reading.doubt { background: #fdf3d8; border-color: #e0a100; }
+.views canvas.draw { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
