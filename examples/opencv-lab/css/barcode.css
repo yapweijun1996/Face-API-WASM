@@ -1,0 +1,18 @@
+/* Test 27: barcode scan. */
+.warning { padding: 10px 14px; background: #fdf3d8; border: 1px solid #e0a100; border-radius: 12px; color: #17201c; }
+.control { max-width: 480px; margin-bottom: 8px; }
+.stage { position: relative; max-width: 640px; margin-bottom: 8px; }
+.stage video, .stage canvas { display: block; width: 100%; border-radius: 14px; }
+.stage canvas { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+#photo { display: block; max-width: min(100%, 640px); max-height: 60vh; border-radius: 14px; }
+#codes { padding: 0; margin: 0 0 8px; list-style: none; max-width: 640px; }
+#codes li { margin-bottom: 8px; padding: 10px 14px; background: #fff; border: 1px solid #dde2df; border-radius: 12px; overflow-wrap: anywhere; }
+#codes strong { display: block; font-size: 18px; }
+#codes span { display: block; font-size: 14px; color: #56615c; }
+#codes .yes { font-weight: 700; color: #0b6b4a; }
+#codes .no { font-weight: 700; color: #a3002f; }
+#codes li.missing { border: 2px solid #a3002f; }
+textarea { width: 100%; padding: 8px 10px; border: 1px solid #cdd4d0; border-radius: 10px; font: 16px/1.5 ui-monospace, monospace; }
+details { max-width: 640px; }
+/* WebKit ignores min-height on a default select. */
+.control select { -webkit-appearance: menulist-button; appearance: menulist-button; height: 44px; }

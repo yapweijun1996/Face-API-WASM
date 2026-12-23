@@ -49,9 +49,10 @@
         <li><input type="checkbox" id="c-aruco" aria-label="Tested: ArUco markers"><a href="./aruco.html"><strong>24. ArUco markers</strong><span>Detect marker ids (QR is above)</span></a></li>
         <li><input type="checkbox" id="c-video" aria-label="Tested: Video analysis"><a href="./video.html"><strong>25. Video analysis</strong><span>Background, optical flow, MeanShift, CamShift, TrackerMIL</span></a></li>
         <li><input type="checkbox" id="c-facematch" aria-label="Tested: Face match"><a href="./facematch.html"><strong>26. Face match</strong><span>Photo or camera: same person? YuNet + SFace</span></a></li>
+        <li><input type="checkbox" id="c-barcode" aria-label="Tested: Barcode scan"><a href="./barcode.html"><strong>27. Barcode scan</strong><span>Camera or photo: Code 128, EAN-13, QR (ZXing)</span></a></li>
     </ul>
     <h2>Not in this build</h2>
-    <p>These are missing from this OpenCV.js file, so they are not offered: barcode reading (no BarcodeDetector), the FaceRecognizerSF class (test 26 runs the same model through DNN), SIFT, Kalman filter, image stitching, KNN background subtraction and the KCF tracker.</p>
+    <p>These are missing from this OpenCV.js file, so they are not offered: Code 128 reading (its barcode detector reads only EAN/UPC and was unreliable in our trial, so test 27 uses ZXing instead), the FaceRecognizerSF class (test 26 runs the same model through DNN), SIFT, Kalman filter, image stitching, KNN background subtraction and the KCF tracker.</p>
 </main>
 <script src="./js/checklist.js"></script>
 </body>

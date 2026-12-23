@@ -1,0 +1,13 @@
+Barcode reader used by test 27 (barcode.html). Unmodified files.
+
+zxing-wasm 3.1.9 (npm "zxing-wasm"), https://github.com/Sec-ant/zxing-wasm
+  zxing-reader.js    = dist/iife/reader/index.js
+  zxing_reader.wasm  = dist/reader/zxing_reader.wasm
+  MIT licence: LICENSE.zxing-wasm.txt
+
+ZXing-C++, compiled into zxing_reader.wasm, https://github.com/zxing-cpp/zxing-cpp
+  Apache License 2.0: LICENSE.zxing-cpp.txt
+
+The library would fetch the .wasm from a public CDN by default; js/barcode.js
+points it at the local file, and the page's content security policy blocks
+other hosts.

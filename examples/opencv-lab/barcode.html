@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'">
+<title>Barcode scan</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/barcode.css">
+</head>
+<body>
+<main>
+    <a class="back" href="./index.html">&larr; All tests</a>
+    <h1>Barcode scan</h1>
+    <p>Reads Code 128, EAN-13 and QR with ZXing. Runs on this device; nothing is uploaded.</p>
+    <p class="warning"><strong>A damaged, scratched or smudged code can read wrong</strong>, even when it is read twice. Check the value against the printed number or your list before you rely on it.</p>
+
+    <div class="bar">
+        <button type="button" id="start">Start camera</button>
+        <button type="button" id="stop" disabled>Stop</button>
+        <label class="pick">Upload photo<input type="file" id="file" accept="image/*" disabled></label>
+    </div>
+    <label class="control">Camera
+        <select id="camera"><option value="environment">Back camera</option><option value="user">Front camera</option></select>
+    </label>
+    <p id="status" role="status" class="busy">Loading the barcode reader (about 1 MB)...</p>
+
+    <div class="stage" id="stage" hidden>
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="overlay"></canvas>
+    </div>
+    <canvas id="photo" hidden></canvas>
+
+    <h2>Read codes</h2>
+    <p id="empty">Nothing read yet.</p>
+    <ul id="codes" aria-live="polite"></ul>
+    <div class="bar"><button type="button" id="clear" disabled>Clear results</button></div>
+
+    <details>
+        <summary>Check against expected codes (optional)</summary>
+        <label class="control">One code per line, exactly as encoded
+            <textarea id="expected" rows="6" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+        </label>
+        <p>Each read is then marked "in list" or "NOT in list". An EAN-13 has 13 digits, including the last check digit.</p>
+    </details>
+
+    <p class="limits"><strong>Limits:</strong> Other barcode types are not read. Blurred, small or low-contrast codes may not read: move closer, hold still, avoid glare. A camera code is listed only after the same value is read twice; a photo is read once. Not yet tested on a real phone, including iOS Safari. The decoded text is shown only; links are not opened. Uses <a href="./js/lib/zxing/NOTICE.txt">zxing-wasm and ZXing-C++</a> (<a href="./js/lib/zxing/LICENSE.zxing-wasm.txt">MIT</a>, <a href="./js/lib/zxing/LICENSE.zxing-cpp.txt">Apache 2.0</a>).</p>
+</main>
+<script src="./js/common.js"></script>
+<script src="./js/lib/zxing/zxing-reader.js"></script>
+<script src="./js/barcode.js"></script>
+</body>
+</html>

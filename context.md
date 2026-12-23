@@ -145,3 +145,4 @@ on very few images; treat them as leads, not results.
 - The native `BarcodeDetector` is missing in Firefox and, by default, in Safari (MDN, not device-tested).
 - Analogue gauges with OpenCV.js: 193/200 generated straight-on dials read (max error 0.5%), 0 of 8 real
   photos read, and wrong values when the camera was rolled 8 degrees. Not usable on real gauges as built.
+- Test 27 (`barcode.html`, 2026-12-23) reads barcodes with the vendored ZXing in `js/lib/zxing/`. `sw.js` serves `js/lib/` cache-first: rename the folder or bump the cache when upgrading. Untested on a real phone or iOS Safari.
