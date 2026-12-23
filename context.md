@@ -6,7 +6,7 @@ Last checked: 2026-12-23 (app 1.8.1).
 ## What this is
 
 A static, client-side face recognition demo: plain HTML + JS, no build step, no server API.
-Photos and face data stay in the browser. `main` deploys straight to GitHub Pages:
+Photos and face data stay in the browser. A push to `main` runs the tests and, if they pass, deploys to GitHub Pages:
 https://yapweijun1996.github.io/Face-API-WASM/ — **a push to `main` is a release.**
 
 ## Map
@@ -19,7 +19,8 @@ https://yapweijun1996.github.io/Face-API-WASM/ — **a push to `main` is a relea
 | `js/ui/` | `shell.js` (header, theme, PWA update), `i18n.js` (6 languages) |
 | `js/lib/`, `models/` | Vendored libraries and weights; cached first by `sw.js` |
 | `examples/TMS/` | Separate attendance PWA with its own service worker (bump its `VERSION` too) and README; clock-in rules and limits are in `js/tms-rules.js` |
-| `0_backup/` | Old copies. Do not edit or cite |
+| `0_backup/` | Old copies, not published. Do not edit or cite |
+| `scripts/build-site.mjs` | Allow-list of files published to the site; add new top-level folders there |
 
 ## Commands
 

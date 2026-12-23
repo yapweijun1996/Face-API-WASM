@@ -1,18 +1,15 @@
 name: Deploy to GitHub Pages
 
-# Deploys the static site (HTML + JS + models) to GitHub Pages on every push to main.
-# This is a pure static site — no build step — so we just upload the repo root as-is.
+# Tests every push to main, and deploys the static site to GitHub Pages only if they pass.
+# scripts/build-site.mjs decides which files are published.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:        # allows manual "Run workflow" from the Actions tab
 
-# Grant the token only what Pages deployment needs.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Avoid overlapping deploys; let an in-progress run finish.
 concurrency:
@@ -20,8 +17,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
+    permissions:              # only what Pages deployment needs
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -32,10 +37,13 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
+      - name: Collect the public files
+        run: node scripts/build-site.mjs
+
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'        # repo root — static files served directly
+          path: _site
 
       - name: Deploy
         id: deployment

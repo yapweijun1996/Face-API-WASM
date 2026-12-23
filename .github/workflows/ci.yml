@@ -5,9 +5,10 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches-ignore: [main]   # deploy.yml runs these tests for main
   pull_request:
     branches: ["**"]
+  workflow_call:              # deploy.yml waits for this
 
 jobs:
   test:
@@ -31,3 +32,6 @@ jobs:
 
       - name: Run all tests
         run: npm run test:all
+
+      - name: Check the published files
+        run: node scripts/build-site.mjs
