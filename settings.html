@@ -500,6 +500,7 @@
 
     <!-- 我们的模块 -->
     <script src="./js/core/FaceStorage.js"></script>
+    <script src="./js/core/FaceMatcher.js"></script>
     <script src="./js/ui/i18n.js"></script>
     <script src="./js/ui/shell.js"></script>
     <link rel="stylesheet" href="./css/shell.css" />
@@ -574,8 +575,8 @@
                 <div class="setting-desc">Maximum distance for face matching (lower = stricter)</div>
             </div>
             <div class="setting-control slider-container">
-                <input type="range" id="matchThreshold" min="0.3" max="0.8" step="0.05" value="0.6">
-                <span class="slider-value" id="matchThresholdValue">0.6</span>
+                <input type="range" id="matchThreshold" min="0.3" max="0.8" step="0.05" value="0.45">
+                <span class="slider-value" id="matchThresholdValue">0.45</span>
             </div>
         </div>
 
@@ -736,7 +737,7 @@
                 scoreThreshold: 0.5,
             },
             matching: {
-                matchThreshold: 0.6,
+                matchThreshold: FaceMatcher.DEFAULT_THRESHOLD,
             },
             registration: {
                 maxCaptures: 20,
@@ -859,8 +860,8 @@
             inputSize.value = currentSettings.detection?.inputSize || 320;
             scoreThreshold.value = currentSettings.detection?.scoreThreshold || 0.5;
             scoreThresholdValue.textContent = currentSettings.detection?.scoreThreshold || 0.5;
-            matchThreshold.value = currentSettings.matching?.matchThreshold || 0.6;
-            matchThresholdValue.textContent = currentSettings.matching?.matchThreshold || 0.6;
+            matchThreshold.value = currentSettings.matching?.matchThreshold || FaceMatcher.DEFAULT_THRESHOLD;
+            matchThresholdValue.textContent = currentSettings.matching?.matchThreshold || FaceMatcher.DEFAULT_THRESHOLD;
             showFPS.checked = currentSettings.performance?.showFPS !== false;
             maxCaptures.value = currentSettings.registration.maxCaptures;
             captureInterval.value = currentSettings.registration.captureInterval;

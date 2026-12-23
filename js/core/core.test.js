@@ -94,6 +94,18 @@ test('FaceMatcher: descriptorToUser 索引正确（双用户）', () => {
     assert.strictEqual(m.registeredUsers[1].id, 'u2');
 });
 
+test('FaceMatcher: default threshold rejects a face past 0.45 and keeps an explicit one', () => {
+    assert.strictEqual(FaceMatcher.DEFAULT_THRESHOLD, 0.45);
+    const user = { id: 'u1', name: 'A', descriptors: [vec(128, 0)] };
+    const probe = new Float32Array(128); probe[0] = 0.5;
+    const strict = new FaceMatcher();
+    strict._processUsers([user]);
+    assert.notStrictEqual(strict.findBestMatch(probe).status, 'matched');
+    const loose = new FaceMatcher({ matchThreshold: 0.6 });
+    loose._processUsers([user]);
+    assert.strictEqual(loose.findBestMatch(probe).status, 'matched');
+});
+
 test('FaceMatcher: 簇匹配命中最近质心', () => {
     const m = new FaceMatcher({ matchThreshold: 0.6 });
     m._processUsers([{

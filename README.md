@@ -174,7 +174,7 @@ Key parameters appear in the `<script>` sections of each HTML page.
 
 | Parameter | Default | Effect |
 |---|---|---|
-| `matchThreshold` | `0.6` | Max euclidean distance to count as a match. |
+| `matchThreshold` | `0.45` | Max euclidean distance to count as a match. |
 | `highConfidenceThreshold` | `0.4` | Threshold for "high confidence" label. |
 
 **Threshold tuning (FAR vs FRR tradeoff):**
@@ -182,8 +182,8 @@ Key parameters appear in the `<script>` sections of each HTML page.
 | Use-case | Recommended `matchThreshold` |
 |---|---|
 | Time & attendance (convenience first) | 0.50–0.55 |
-| Access control (security first) | 0.40–0.45 |
-| Demo / prototyping | 0.6 (default) |
+| Default | 0.45 |
+| Access control (security first) | 0.40 |
 
 Lower = stricter (fewer false accepts, more false rejects). Always re-test on your own user population before changing — results vary by camera quality and lighting.
 
@@ -281,7 +281,7 @@ Tree-based nearest-neighbor indexes degrade to linear scan above ~20 dimensions 
 ## Security Considerations
 
 - **Spoofing**: Base system has no liveness check. Use the TMS liveness module or add your own.
-- **Threshold**: Default 0.6 is suitable for demos. Tighten to 0.45–0.55 for real deployments.
+- **Threshold**: The default 0.45 still accepted 12–14% of stranger pairs in our synthetic test. Tighten to 0.40 where a wrong match matters, and re-test with your own people.
 - **Data export**: JSON export includes raw face descriptors. Treat exported files as sensitive — store securely, do not send over unencrypted channels.
 - **Local only**: All processing is on-device. No face data is transmitted externally.
 - **IDB persistence**: IndexedDB data persists until explicitly deleted. Clear it before repurposing a shared device.

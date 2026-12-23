@@ -68,6 +68,10 @@ Liveness is the VLM path in `examples/TMS/` only.
 - Optimistic: the 24 new ones are near-frontal edits of an enrolled photo, and the 85% line was set on the 40 originals.
 - Highest stranger score with SFace was 84, one point under the line. Do not lower it on this evidence.
 - No real photos tested. Re-test with consented ones before relying on any number here.
+- Verification pages (`FaceMatcher.DEFAULT_THRESHOLD`, separate from the 85% line above), all pairs of the 40 originals,
+  tiny / SSD detector, 2026-12-23: 0.6 accepts 56% / 65% of stranger pairs, 0.45 accepts 12% / 14% and
+  94% / 91% of same-person pairs, 0.4 accepts 3% / 3% and 84% / 81%. The owner chose 0.45 over the usual 0.6.
+  Settings saved earlier keep their stored value. Image Verification retries variants, so its rates are higher.
 - Photos live outside the repo, on the owner's Mac VM: `~/face-testset-extra/`.
 
 Blur and darkness warnings (`js/core/Quality.js`) were set on the same photos: no untouched photo was flagged,

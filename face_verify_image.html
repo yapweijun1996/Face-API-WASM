@@ -594,7 +594,7 @@
             },
 
             matching: {
-                matchThreshold: savedSettings.matching?.matchThreshold || 0.6,
+                matchThreshold: savedSettings.matching?.matchThreshold || FaceMatcher.DEFAULT_THRESHOLD,
                 highConfidenceThreshold: savedSettings.matching?.highConfidenceThreshold || 0.4,
             },
         };

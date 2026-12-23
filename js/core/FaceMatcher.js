@@ -20,7 +20,7 @@ class FaceMatcher {
     constructor(config = {}) {
         this.config = {
             // 匹配阈值：距离小于此值认为是同一人
-            matchThreshold: config.matchThreshold || 0.6,
+            matchThreshold: config.matchThreshold || FaceMatcher.DEFAULT_THRESHOLD,
 
             // 高置信度阈值：距离小于此值认为是高置信度匹配
             highConfidenceThreshold: config.highConfidenceThreshold || 0.4,
@@ -359,6 +359,9 @@ class FaceMatcher {
         };
     }
 }
+
+// Largest distance that still counts as the same person. Measured rates: context.md.
+FaceMatcher.DEFAULT_THRESHOLD = 0.45;
 
 // 导出
 if (typeof module !== 'undefined' && module.exports) {
