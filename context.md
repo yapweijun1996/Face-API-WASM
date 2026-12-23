@@ -1,7 +1,7 @@
 # Context
 
 Read this first. It holds what you cannot quickly learn from the code; follow the pointers for the rest.
-Last checked: 2026-12-23 (app 1.8.1).
+Last checked: 2026-12-23 (app 1.10.0).
 
 ## What this is
 
@@ -18,7 +18,7 @@ https://yapweijun1996.github.io/Face-API-WASM/ — **a push to `main` is a relea
 | `js/core/` | Logic with unit tests (`*.test.js` beside it) |
 | `js/ui/` | `shell.js` (header, theme, PWA update), `i18n.js` (6 languages) |
 | `js/lib/`, `models/` | Vendored libraries and weights; cached first by `sw.js` |
-| `examples/TMS/` | Separate attendance PWA with its own service worker (bump its `VERSION` too) and README; clock-in rules and limits are in `js/tms-rules.js` |
+| `examples/TMS/` | Separate attendance PWA with its own service worker (bump its `VERSION` too) and README; clock-in rules and limits are in `js/tms-rules.js`, backup and photo retention in `js/tms-backup.js` |
 | `0_backup/` | Old copies, not published. Do not edit or cite |
 | `scripts/build-site.mjs` | Allow-list of files published to the site; add new top-level folders there |
 
@@ -55,6 +55,12 @@ Liveness is the VLM path in `examples/TMS/` only.
 - `faceapi.env.monkeyPatch()` also replaces canvas creation. To change `fetch` only, set `faceapi.env.getEnv().fetch`.
 - `js/core/Download.js` hard-codes model file sizes for progress; its test fails when a model changes.
 - Pages cannot send COOP/COEP headers, so ONNX Runtime runs single-threaded.
+
+- TMS: a shift counts on its clock-in day. Deleting a person deletes their photos but keeps their records for payroll.
+- TMS: a new attendance field must be added to the lists in `tms-backup.js`, or a restore drops it.
+- TMS: the largest `recordId` of a person is their latest record; the clock relies on it.
+- Known limits, TMS: late/early status compares the time of day only, so it is wrong for night schedules;
+  photos of staff deleted before 1.10.0 are still stored; backup files are not encrypted and were not tried on a phone.
 
 ## Model test (2026-12-22)
 
