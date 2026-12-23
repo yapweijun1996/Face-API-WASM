@@ -125,6 +125,8 @@ function rejoin(pieces) {
  * Cut the grey away, which can also separate neighbours that only the shadow joined.
  */
 function trimShadow(blob, mask, colour, smallest, keep) {
+    // A clean, convex outline has no shadow worth cutting, and it may hold real grey parts (metal).
+    if (blob.solidity >= 0.95) return [blob];
     const { x, y, width, height } = blob.box;
     const filled = keep(cv.Mat.zeros(mask.rows, mask.cols, cv.CV_8U));
     const one = keep(new cv.MatVector());
@@ -182,7 +184,10 @@ function doubts(boxes, number) {
     if (split.length) list.push(`${name(split)}: cut out of one joined shape by ignoring grey areas. Check that it is one object.`);
     const huge = auto.filter((b) => b.share > 0.25);
     if (huge.length) list.push(`${name(huge)}: covers a large part of the picture, may hold more than one object.`);
-    const long = auto.filter((b) => Math.max(b.width, b.height) > 2.5 * Math.min(b.width, b.height));
+    // Long things that all look alike (pencils) are just long; an odd one out may be a row.
+    const alike = (a, b) => Math.abs(a.width - b.width) <= 0.2 * a.width && Math.abs(a.height - b.height) <= 0.2 * a.height;
+    const long = auto.filter((b) => Math.max(b.width, b.height) > 2.5 * Math.min(b.width, b.height)
+        && auto.filter((other) => alike(b, other)).length < 4);
     if (long.length) list.push(`${name(long)}: long shape, may be several objects in a row.`);
     if (auto.length > 1) {
         const middle = median(auto.map((b) => b.share));
