@@ -66,6 +66,23 @@
 
 > 这条「先打卡 → 事后批量 AI → 只人工复核 AI 标红的少数」的 human-in-the-loop 流水，把 HR 工作量从「看全部」降到「看疑似」，是把 AI 当**过滤器**而非阻塞**闸门**的用法。
 
+## Backup, restore and photo retention
+
+In the **Records** tab, section **Data** (logic: [`js/tms-backup.js`](js/tms-backup.js)).
+
+- The section shows whether the browser protects the data from automatic clean-up (`navigator.storage.persist`),
+  the space used and the last backup. The clock page shows a reminder when there is staff data and no backup, or
+  the last one is over 7 days old.
+- **Save backup file** writes one `.jsonl` file: staff (face descriptors and photos), attendance, settings and,
+  by default, clock-in photos. **The file holds face data in readable form: keep it safe.** Nothing is uploaded.
+- **Restore** checks the whole file, shows a preview and only then adds what is missing. It never overwrites or
+  deletes. A staff ID that has another name on this device is skipped, with its records. A failed restore changes
+  nothing. Settings are restored only onto a device with no staff and no records; the photo retention setting and
+  a non-local AI server address are never restored.
+- **Keep captured photos** (all by default, or 180 / 90 / 30 days) removes old clock-in photos at start-up and once
+  a day. Records stay. Photos still waiting for AI verification or review are kept (with the AI check on, that
+  includes records not yet checked).
+
 ## 技术要点
 
 - **IndexedDB** (`TMS_DB`)：员工人脸特征（128 维 descriptor）+ 打卡流水，结构化、可增长。
@@ -103,6 +120,7 @@ examples/TMS/
 ├── icon.svg                # 应用图标
 ├── js/
 │   ├── tms-db.js           # IndexedDB（员工/考勤）+ localStorage（设置）
+│   ├── tms-backup.js       # Backup, restore (merge), photo retention, Data section (tests: tms-backup.test.js)
 │   ├── tms-i18n.js         # 轻量 i18n（英文 / 简体中文，默认英文）
 │   ├── tms-tracker.js      # 人脸位置追踪（IoU 关联，按位置维护 hold/活体状态）
 │   ├── tms-geometry.js     # 被动 68 点 landmark 几何信号（3D-vs-平面一致性启发式）

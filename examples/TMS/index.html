@@ -319,6 +319,29 @@
     }
     .switch:checked::after { transform: translateX(20px); }
 
+    /* ---------- Data: backup, restore, retention ---------- */
+    .data-status { list-style: none; margin: 0 0 12px; padding: 0; font-size: 13px; line-height: 1.5; }
+    .data-status li { padding: 4px 0; }
+    .data-warning { font-size: 13px; line-height: 1.45; border: 1px solid var(--warn); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+    .data-warning .ico { color: var(--warn); }
+    .data-row { min-height: 44px; }
+    #dataCard .field { margin: 0 0 6px; }
+    #dataCard .field select { min-height: 46px; }
+    #dataCard .row-actions { margin-bottom: 8px; }
+    #dataCard .row-actions .btn { flex: 1 1 180px; }
+    #dataCard .verify-progress { margin: 8px 0; }
+    #dataCard .verify-progress:empty { margin: 4px 0; }
+    #dataCard button[hidden], .backup-reminder[hidden] { display: none; }
+    #dataCard button:disabled { opacity: .5; cursor: wait; }
+    #dataCard :focus-visible, .backup-reminder:focus-visible, .data-dialog button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .backup-reminder { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin-top: 8px; padding: 8px 12px; text-align: left; font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid var(--warn); border-radius: 12px; cursor: pointer; }
+    .backup-reminder .ico { color: var(--warn); }
+    .backup-reminder span { flex: 1; min-width: 0; }
+    .backup-reminder strong { color: var(--accent); white-space: nowrap; }
+    .data-preview p { margin: 0 0 10px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+    .data-dialog .modal-close { width: 44px; height: 44px; }
+    .data-dialog .modal-actions .btn { min-height: 46px; }
+
     /* ---------- 底部导航 ---------- */
     nav {
         flex-shrink: 0;
@@ -592,6 +615,11 @@
                         <span data-i18n="refresh_btn">刷新</span>
                     </button>
                 </div>
+                <button class="backup-reminder" id="backupReminder" type="button" hidden>
+                    <svg class="ico"><use href="#i-alert"/></svg>
+                    <span id="backupReminderText"></span>
+                    <strong data-i18n="data_reminder_action">去备份</strong>
+                </button>
             </div>
         </div>
     </section>
@@ -837,6 +865,37 @@
                 </div>
             </div>
         </div>
+        <div class="card" id="dataCard">
+            <h2><svg class="ico"><use href="#i-download"/></svg><span data-i18n="data_title">数据</span></h2>
+            <ul class="data-status">
+                <li id="dataProtection"></li>
+                <li id="dataUsage"></li>
+                <li id="dataLastBackup"></li>
+            </ul>
+            <button class="btn ghost" id="protectBtn" type="button" data-i18n="data_protect_btn" hidden></button>
+            <p class="data-warning"><svg class="ico"><use href="#i-alert"/></svg> <span data-i18n="data_file_warning"></span></p>
+            <label class="toggle-row data-row" for="backupPhotos">
+                <div class="toggle-title" data-i18n="data_include_photos"></div>
+                <input id="backupPhotos" type="checkbox" class="switch" checked />
+            </label>
+            <div class="row-actions">
+                <button class="btn" id="backupBtn" type="button"><svg class="ico"><use href="#i-download"/></svg><span data-i18n="data_backup_btn"></span></button>
+                <button class="btn ghost" id="restoreBtn" type="button"><svg class="ico"><use href="#i-refresh"/></svg><span data-i18n="data_restore_btn"></span></button>
+                <input id="restoreInput" type="file" hidden />
+            </div>
+            <div class="toggle-desc" data-i18n="data_restore_desc"></div>
+            <div class="verify-progress" id="dataBusy" role="status"></div>
+            <div class="field">
+                <label for="keepPhotosSelect" data-i18n="data_keep_label"></label>
+                <select id="keepPhotosSelect" aria-describedby="keepPhotosNote">
+                    <option value="0" data-i18n="data_keep_all"></option>
+                    <option value="180" data-i18n="data_keep_180"></option>
+                    <option value="90" data-i18n="data_keep_90"></option>
+                    <option value="30" data-i18n="data_keep_30"></option>
+                </select>
+            </div>
+            <div class="toggle-desc" id="keepPhotosNote" data-i18n="data_keep_note"></div>
+        </div>
     </section>
 </main>
 
@@ -931,6 +990,7 @@
 <script src="./js/tms-liveness.js"></script>
 <script src="./js/tms-modal.js"></script>
 <script src="./js/tms-tabular.js"></script>
+<script src="./js/tms-backup.js"></script>
 <script src="./js/tms-app.js"></script>
 </body>
 </html>
