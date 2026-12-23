@@ -26,9 +26,7 @@ const DEFAULT_CONFIG = {
     qualityScoreThreshold: 0.5,         // 人脸置信度阈值
     minFaceAreaRatio: 0.05,             // 人脸最小面积比例（相对于画面）
     consistencyThreshold: 0.4,          // 同一人判定阈值
-    autoSaveProgress: true,             // 是否自动保存进度到 IndexedDB
-    clusterCount: 3,                    // 多簇特征：把 N 帧聚成 K 个锚点（提升多角度匹配）
-    saveProgressDebounceMs: 200         // 进度写盘去抖（避免每帧一次 IDB 事务）
+    clusterCount: 3                     // 多簇特征：把 N 帧聚成 K 个锚点（提升多角度匹配）
 };
 
 /**
@@ -112,9 +110,6 @@ class FaceRegistrationManager {
         this.meanDescriptor = null;
         this.descriptorClusters = null;   // 多簇锚点（K 个质心）
 
-        // 进度写盘去抖句柄
-        this._saveDebounceTimer = null;
-
         // 回调函数
         this.onStateChange = null;
         this.onProgress = null;
@@ -131,12 +126,20 @@ class FaceRegistrationManager {
 
     /**
      * 初始化管理器（可选：连接 IndexedDB）
+     *
+     * An unfinished registration is never restored: there is no resume UI, and its
+     * face frames are personal data. Frames stay in memory until saveUser; the
+     * clearProgress call removes what earlier versions left on disk.
      */
     async init(storage = null) {
         this._storage = storage;
 
-        if (this._storage && this.config.autoSaveProgress) {
-            await this._loadProgress();
+        if (this._storage) {
+            try {
+                await this._storage.clearProgress();
+            } catch (error) {
+                console.warn('Failed to discard an unfinished registration:', error);
+            }
         }
 
         console.log('FaceRegistrationManager initialized');
@@ -183,21 +186,11 @@ class FaceRegistrationManager {
     /**
      * 取消注册
      */
-    async cancel() {
+    cancel() {
         this.descriptors = [];
         this.capturedFrames = [];
         this.meanDescriptor = null;
         this.descriptorClusters = null;
-
-        // 先取消待执行的去抖写盘：否则它可能在 clearProgress 之后才触发，
-        // 把刚清掉的进度又写回去（去抖 vs 清理竞态）。
-        this._cancelScheduledSave();
-
-        // 必须 await：否则 clearProgress 可能在新一轮注册写入进度后才完成，
-        // 把刚保存的新进度删掉（restart 竞态）。
-        if (this._storage) {
-            await this._storage.clearProgress();
-        }
 
         this._setState(RegistrationState.IDLE);
     }
@@ -205,11 +198,9 @@ class FaceRegistrationManager {
     /**
      * 重新开始
      */
-    async restart() {
-        const userId = this.userId;
-        const userName = this.userName;
-        await this.cancel();          // 等清理完成，避免删掉新进度
-        this.start(userId, userName);
+    restart() {
+        this.cancel();
+        this.start(this.userId, this.userName);
     }
 
     // ========== 核心处理逻辑 ==========
@@ -271,11 +262,6 @@ class FaceRegistrationManager {
             }
         }
 
-        // 保存进度（去抖：连拍时不必每帧一次 IDB 事务）
-        if (this._storage && this.config.autoSaveProgress) {
-            this._scheduleSaveProgress();
-        }
-
         // 触发回调
         const progress = this.getProgress();
         if (this.onCapture) {
@@ -310,10 +296,6 @@ class FaceRegistrationManager {
         this.descriptors.pop();
         this.capturedFrames.pop();
 
-        if (this._storage && this.config.autoSaveProgress) {
-            this._scheduleSaveProgress();
-        }
-
         if (this.onProgress) {
             this.onProgress(this.getProgress());
         }
@@ -328,9 +310,6 @@ class FaceRegistrationManager {
      */
     async _finalize() {
         this._setState(RegistrationState.COMPUTING);
-
-        // 进入计算阶段，取消任何待执行的去抖写盘（马上就要 saveUser + clearProgress）
-        this._cancelScheduledSave();
 
         try {
             // 计算平均特征向量（保留：作为旧匹配器/降级路径的兼容字段）
@@ -350,9 +329,6 @@ class FaceRegistrationManager {
                     descriptorClusters: this.descriptorClusters,
                     frameCount: this.descriptors.length
                 });
-
-                // 清除进度
-                await this._storage.clearProgress();
             }
 
             this._setState(RegistrationState.SAVED);
@@ -551,73 +527,6 @@ class FaceRegistrationManager {
 
     getState() {
         return this.state;
-    }
-
-    // ========== 进度持久化 ==========
-
-    /**
-     * 去抖调度进度写盘：活动停止 debounceMs 后才真正写一次，避免连拍时每帧一次 IDB 事务。
-     */
-    _scheduleSaveProgress() {
-        if (!this._storage) return;
-        const delay = this.config.saveProgressDebounceMs;
-        if (!delay || delay <= 0) { this._saveProgress(); return; }
-        if (this._saveDebounceTimer) clearTimeout(this._saveDebounceTimer);
-        this._saveDebounceTimer = setTimeout(() => {
-            this._saveDebounceTimer = null;
-            this._saveProgress();
-        }, delay);
-    }
-
-    /** 取消待执行的去抖写盘（清理/计算阶段调用，防止写回已清除的进度）。 */
-    _cancelScheduledSave() {
-        if (this._saveDebounceTimer) {
-            clearTimeout(this._saveDebounceTimer);
-            this._saveDebounceTimer = null;
-        }
-    }
-
-    async _saveProgress() {
-        if (!this._storage) return;
-
-        try {
-            await this._storage.saveProgress({
-                userId: this.userId,
-                userName: this.userName,
-                descriptors: this.descriptors.map(d => Array.from(d)),
-                capturedFrames: this.capturedFrames,
-                state: this.state
-            });
-        } catch (error) {
-            console.warn('Failed to save progress:', error);
-        }
-    }
-
-    async _loadProgress() {
-        if (!this._storage) return;
-
-        try {
-            const progress = await this._storage.loadProgress();
-
-            if (progress && progress.descriptors && progress.descriptors.length > 0) {
-                this.userId = progress.userId || '';
-                this.userName = progress.userName || '';
-                this.descriptors = progress.descriptors.map(d => new Float32Array(d));
-                this.capturedFrames = progress.capturedFrames || [];
-
-                if (progress.state === RegistrationState.COLLECTING) {
-                    this.state = RegistrationState.COLLECTING;
-                }
-
-                console.log(`Loaded ${this.descriptors.length} saved captures`);
-
-                if (this.onProgress) {
-                    this.onProgress(this.getProgress());
-                }
-            }
-        } catch (error) {
-            console.warn('Failed to load progress:', error);
-        }
     }
 
     // ========== 导出数据 ==========

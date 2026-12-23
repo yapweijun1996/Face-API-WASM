@@ -130,26 +130,60 @@ test('recommendDetectorModel: 信息缺失 → 默认 ssd（不阻塞升级）',
     assert.strictEqual(recommendDetectorModel({}), 'ssd');
 });
 
-// ============ P1-2: 去抖调度（用真实 timer + 假 storage） ============
-test('debounce: 多次调度只写一次盘', async () => {
-    const { FaceRegistrationManager } = require('./FaceRegistrationManager.js');
-    let writes = 0;
-    const fakeStorage = {
-        saveProgress: async () => { writes++; },
-        clearProgress: async () => {},
-        loadProgress: async () => null
+// ============ 注册会话：不恢复、不落盘 ============
+function registrationStorage() {
+    const calls = [];
+    const record = (name) => async () => { calls.push(name); };
+    return {
+        calls,
+        clearProgress: record('clearProgress'),
+        saveProgress: record('saveProgress'),
+        saveUser: record('saveUser'),
+        loadProgress: async () => ({ userId: 'alice', userName: 'Alice', descriptors: [[0, 0, 0, 0]], state: 'collecting' })
     };
-    const mgr = new FaceRegistrationManager({ saveProgressDebounceMs: 50 });
-    mgr._storage = fakeStorage;
-    mgr.userId = 'u'; mgr.userName = 'n';
-    mgr.descriptors = [vec(4, 1)];
+}
+const face = (value) => ({ descriptor: vec(4, value), detection: { score: 0.9 } });
+const newManager = async (storage) => {
+    const { FaceRegistrationManager } = require('./FaceRegistrationManager.js');
+    return new FaceRegistrationManager({ captureInterval: 0, maxCaptures: 3, similarityThreshold: 0.05 }).init(storage);
+};
 
-    mgr._scheduleSaveProgress();
-    mgr._scheduleSaveProgress();
-    mgr._scheduleSaveProgress();
-    assert.strictEqual(writes, 0, '去抖期间不应写盘');
-    await new Promise(r => setTimeout(r, 90));
-    assert.strictEqual(writes, 1, '去抖结束后只写一次');
+test('registration: an unfinished session is discarded, the next person starts clean', async () => {
+    const storage = registrationStorage();
+    const mgr = await newManager(storage);
+    assert.deepStrictEqual(storage.calls, ['clearProgress']);
+    assert.strictEqual(mgr.state, 'idle');
+    assert.strictEqual(mgr.start('bob', 'Bob'), true);
+    assert.strictEqual(mgr.userId, 'bob');
+    assert.strictEqual(mgr.descriptors.length, 0);
+});
+
+test('registration: restart keeps the person, drops the frames and keeps collecting', async () => {
+    const mgr = await newManager(registrationStorage());
+    mgr.start('bob', 'Bob');
+    mgr.processDetection(face(0));
+    mgr.restart();
+    assert.deepStrictEqual([mgr.state, mgr.userId, mgr.userName, mgr.getProgress().current], ['collecting', 'bob', 'Bob', 0]);
+});
+
+test('registration: cancel takes effect at once, so a new start is accepted', async () => {
+    const mgr = await newManager(registrationStorage());
+    mgr.start('alice', 'Alice');
+    mgr.processDetection(face(0));
+    mgr.cancel();
+    assert.strictEqual(mgr.processDetection(face(0)).accepted, false);
+    assert.strictEqual(mgr.start('bob', 'Bob'), true);
+    assert.strictEqual(mgr.descriptors.length, 0);
+});
+
+test('registration: frames reach storage only as a finished user', async () => {
+    const storage = registrationStorage();
+    const mgr = await newManager(storage);
+    mgr.start('bob', 'Bob');
+    [0, 0.05, 0.1].forEach(v => mgr.processDetection(face(v)));
+    await new Promise(r => setImmediate(r));
+    assert.strictEqual(mgr.state, 'saved');
+    assert.deepStrictEqual(storage.calls, ['clearProgress', 'saveUser']);
 });
 
 // ============ P1-3: PerfOverlay 纯逻辑 ============
@@ -227,24 +261,6 @@ test('isDebugEnabled: 无 debug 关闭', () => {
 test('isDebugEnabled: localStorage faceDebug=1 开启', () => {
     const fakeStore = { getItem: (k) => k === 'faceDebug' ? '1' : null };
     assert.strictEqual(isDebugEnabled({ search: '' }, fakeStore), true);
-});
-
-test('debounce: _cancelScheduledSave 阻止写盘（清理竞态防护）', async () => {
-    const { FaceRegistrationManager } = require('./FaceRegistrationManager.js');
-    let writes = 0;
-    const fakeStorage = {
-        saveProgress: async () => { writes++; },
-        clearProgress: async () => {},
-        loadProgress: async () => null
-    };
-    const mgr = new FaceRegistrationManager({ saveProgressDebounceMs: 50 });
-    mgr._storage = fakeStorage;
-    mgr.descriptors = [vec(4, 1)];
-
-    mgr._scheduleSaveProgress();
-    mgr._cancelScheduledSave();   // 模拟 cancel()/finalize() 取消
-    await new Promise(r => setTimeout(r, 90));
-    assert.strictEqual(writes, 0, '取消后不应写盘');
 });
 
 // ============ buildExtraLines ============
