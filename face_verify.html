@@ -491,14 +491,14 @@
                 Data Source
             </div>
             <div class="data-source">
-                <div class="source-card" id="sourceIndexedDB" onclick="selectSource('indexeddb')">
-                    <div class="icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-database"/></svg></div>
-                    <div class="label">IndexedDB</div>
-                </div>
-                <div class="source-card" id="sourceJSON" onclick="selectSource('json')">
-                    <div class="icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-file-text"/></svg></div>
-                    <div class="label">Upload JSON</div>
-                </div>
+                <button type="button" class="source-card" id="sourceIndexedDB" onclick="selectSource('indexeddb')">
+                    <span class="icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-database"/></svg></span>
+                    <span class="label">IndexedDB</span>
+                </button>
+                <button type="button" class="source-card" id="sourceJSON" onclick="selectSource('json')">
+                    <span class="icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-file-text"/></svg></span>
+                    <span class="label">Upload JSON</span>
+                </button>
             </div>
             <input type="file" id="jsonFileInput" class="file-upload" accept=".json" onchange="handleFileUpload(event)">
         </div>
@@ -650,10 +650,6 @@
             status.className = type;
         }
 
-        function escapeHtml(s) {
-            return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        }
-
         function friendlyStorageError(err) {
             const msg = (err && err.message) || String(err);
             if (/QuotaExceeded|quota/i.test(msg)) {
@@ -711,37 +707,11 @@
 
         function updateUserList(users) {
             userCount.textContent = users.length;
-
-            if (users.length === 0) {
-                userList.className = 'user-list empty';
-                userList.textContent = 'No users loaded. Select a data source above.';
-                return;
-            }
-
-            userList.className = 'user-list';
-            userList.innerHTML = users.map(u => {
-                const id = escapeHtml(u.id);
-                const name = escapeHtml(u.name || 'Unknown');
-                const initial = escapeHtml((u.name || u.id || '?').charAt(0).toUpperCase());
-                return `
-                <div class="user-item" data-user-id="${id}">
-                    <div class="avatar">${initial}</div>
-                    <div class="info">
-                        <div class="name">${name}</div>
-                        <div class="id">${id}</div>
-                    </div>
-                    <div class="status"></div>
-                </div>
-            `;
-            }).join('');
+            FaceUsers.render(userList, users);
         }
 
         function markUserVerified(userId) {
-            const item = userList.querySelector(`[data-user-id="${userId}"]`);
-            if (item && !item.classList.contains('verified')) {
-                item.classList.add('verified');
-                verifiedUsers.add(userId);
-            }
+            if (FaceUsers.markVerified(userList, userId)) verifiedUsers.add(userId);
         }
 
         function showMatchResult(result) {
@@ -806,7 +776,9 @@
                     detail: { count: result.count || 0 }
                 });
 
-                if (result.success && result.count > 0) {
+                if (!result.success) throw new Error(result.error);
+
+                if (result.count > 0) {
                     updateUserList(faceMatcher.getRegisteredUsers());
                     setStatus(`Loaded ${result.count} users from IndexedDB`, 'success');
                     startVerifyBtn.disabled = !faceApiReady;
@@ -819,8 +791,9 @@
                     checkStorageQuota();
                     requestPersistentStorage();
                 } else {
-                    setStatus('No registered users found in IndexedDB', 'error');
                     updateUserList([]);
+                    FaceUsers.showNobodyRegistered(userList);
+                    setStatus('Register a face, or upload a JSON file.');
                 }
             } catch (error) {
                 if (storageMarkOpen) {

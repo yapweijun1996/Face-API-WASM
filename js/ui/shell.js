@@ -162,6 +162,41 @@
 
     document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
+    // ---------- Registered users (verification pages) ----------
+    // Built with textContent: IDs and names can come from an imported file.
+    function renderUsers(list, users) {
+        list.className = users.length ? 'user-list' : 'user-list empty';
+        if (!users.length) {
+            list.textContent = 'No users loaded. Select a data source above.';
+            return;
+        }
+        const div = (name, text) => element('div', { class: name }, text);
+        list.replaceChildren(...users.map((u) => {
+            const item = div('user-item');
+            item.dataset.userId = u.id;
+            const info = div('info');
+            info.append(div('name', u.name || 'Unknown'), div('id', u.id));
+            item.append(div('avatar', String(u.name || u.id || '?').charAt(0).toUpperCase()), info, div('status'));
+            return item;
+        }));
+    }
+
+    function showNobodyRegistered(list) {
+        list.replaceChildren(
+            element('p', {}, 'Nobody is registered yet'),
+            element('a', { class: 'register-link', href: './face_register.html' }, 'Register a face')
+        );
+    }
+
+    /** True when this call newly marked the user. IDs are compared as text, never put in a selector. */
+    function markVerified(list, userId) {
+        const item = [...list.children].find((node) => node.dataset.userId === String(userId));
+        if (!item || item.classList.contains('verified')) return false;
+        item.classList.add('verified');
+        return true;
+    }
+    window.FaceUsers = { render: renderUsers, showNobodyRegistered, markVerified };
+
     function start() {
         buildBar();
         applyLang();

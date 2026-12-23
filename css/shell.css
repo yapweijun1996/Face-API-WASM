@@ -38,6 +38,18 @@ body {
 /* Every page: finger-sized controls. */
 button:not(.remove):not(.photo), a.back-link, input[type="text"], input[type="number"], select { min-height: 44px; }
 
+/* Upload areas are real buttons (Tab, Enter, Space) that keep their card look. */
+button.source-card, button.dropzone, button.upload-zone { display: block; font: inherit; color: inherit; }
+button.upload-zone { width: 100%; background: transparent; }
+button :is(.label, .title, .subtitle, .text, .hint) { display: block; }
+
+/* Verification pages: nobody registered yet. */
+.user-list p { margin: 0 0 12px; }
+.register-link {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border: 1px solid var(--primary-green, #00d084);
+    border-radius: 10px; color: var(--primary-green, #00d084); font-weight: 600; text-decoration: none;
+}
+
 /* Text drawn over camera or photo areas stays light in both themes. */
 :root[data-theme="light"] :is(#videoWrapper, .video-container, .result-info, #matchResult) {
     --text-primary: #f0f0f0; --text-secondary: #c4ccc9;
